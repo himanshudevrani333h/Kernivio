@@ -1,0 +1,155 @@
+body {
+  padding: 0 10px;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  overflow-wrap: anywhere;
+}
+* {
+  box-sizing: border-box;
+}
+.chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(100vh - 42px);
+  min-height: 235px;
+  padding-top: 6px;
+}
+header,
+footer {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+  border-radius: 4px;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+}
+button {
+  background: var(--vscode-button-secondaryBackground);
+  color: var(--vscode-button-secondaryForeground);
+}
+button:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+button:disabled,
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.primary {
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+  margin-left: auto;
+}
+.primary:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+select {
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  flex: 1;
+  max-width: 100%;
+}
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+.thread {
+  flex: 1;
+  min-height: 40px;
+  overflow: auto;
+  line-height: 1.55;
+}
+.intro {
+  padding: 8px 5px;
+}
+h2,
+h3 {
+  font-weight: 600;
+  font-size: 1.1em;
+  margin: 8px 0;
+}
+small {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.92em;
+}
+.question {
+  background: var(--vscode-textBlockQuote-background);
+  border-left: 2px solid var(--vscode-focusBorder);
+  padding: 7px 9px;
+  margin: 9px 0;
+}
+.answer {
+  padding: 4px 2px 12px;
+}
+.author {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--vscode-textLink-foreground);
+}
+.line {
+  white-space: pre-wrap;
+}
+.gap {
+  height: 0.6em;
+}
+code {
+  font-family: var(--vscode-editor-font-family);
+  background: var(--vscode-textCodeBlock-background);
+}
+.snippet {
+  margin: 6px 0;
+  padding: 6px;
+  background: var(--vscode-textCodeBlock-background);
+  border-radius: 4px;
+}
+pre {
+  overflow: auto;
+  margin: 4px 0;
+  tab-size: 2;
+}
+.composer {
+  background: var(--vscode-input-background);
+  padding: 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border));
+  border-radius: 6px;
+}
+.composer:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+textarea {
+  resize: vertical;
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: var(--vscode-input-foreground);
+  max-height: 35vh;
+}
+textarea:focus-visible {
+  outline: none;
+}
+.chip {
+  max-width: 100%;
+  margin: 2px;
+  overflow-wrap: anywhere;
+}
+details {
+  margin: 10px 0;
+}
+[role="status"] {
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+}

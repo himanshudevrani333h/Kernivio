@@ -1,0 +1,8 @@
+Kernivio-Codex-Master-Plan.md
+docs/MASTER_SPEC.md
+pnpm-lock.yaml
+**/dist/
+.bootstrap/
+.clean/
+.smoke/
+**/.turbo/

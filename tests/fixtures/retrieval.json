@@ -1,0 +1,32 @@
+[
+  [
+    "accounts.ts",
+    "// Verify login credentials and authenticate the user.\nexport function checkIdentity() {}",
+    "sign in validation"
+  ],
+  [
+    "billing.ts",
+    "// Send money back to a customer after a cancelled purchase.\nexport function reverseCharge() {}",
+    "refund payment"
+  ],
+  [
+    "cache.ts",
+    "// Evict expired entries from the memory cache.\nexport function pruneStore() {}",
+    "remove outdated cached items"
+  ],
+  [
+    "mail.ts",
+    "// Deliver email notifications through the SMTP server.\nexport function dispatchMessage() {}",
+    "sending electronic letters"
+  ],
+  [
+    "images.ts",
+    "// Resize photographs and produce small preview images.\nexport function resizePhoto() {}",
+    "thumbnail generation"
+  ],
+  [
+    "logs.ts",
+    "// Record application errors and stack traces in log files.\nexport function recordFailure() {}",
+    "exception logging"
+  ]
+]

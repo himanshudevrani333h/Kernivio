@@ -1,0 +1,4 @@
+* text=auto eol=lf
+Kernivio-Codex-Master-Plan.md -text
+docs/MASTER_SPEC.md -text
+tests/fixtures/*.manifest -text

@@ -1,0 +1,19 @@
+{
+  "name": "@kernivio/codebase-indexer",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kernivio/autocomplete-engine": "workspace:*",
+    "ignore": "7.0.18"
+  },
+  "devDependencies": {
+    "@vscode/tree-sitter-wasm": "0.3.1"
+  }
+}

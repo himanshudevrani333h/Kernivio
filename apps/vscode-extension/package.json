@@ -1,0 +1,233 @@
+{
+  "name": "kernivio-extension",
+  "displayName": "Kernivio",
+  "description": "Local workspace status for Kernivio development.",
+  "publisher": "kernivio-dev",
+  "version": "0.0.1",
+  "private": true,
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "main": "./dist/extension.js",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "kernivio.status",
+          "name": "Kernivio"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Kernivio",
+      "properties": {
+        "kernivio.logging": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Log local lifecycle events without workspace data."
+        },
+        "kernivio.autocomplete.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Offer inline code using only verified local Ollama models in trusted local windows."
+        },
+        "kernivio.autocomplete.disabledLanguages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "plaintext",
+            "log",
+            "markdown",
+            "dotenv"
+          ],
+          "scope": "application",
+          "description": "VS Code language IDs excluded from local inline suggestions."
+        },
+        "kernivio.autocomplete.multiline": {
+          "type": "boolean",
+          "default": true,
+          "scope": "language-overridable",
+          "description": "Allow multiple lines when invoked explicitly or on an empty line."
+        },
+        "kernivio.autocomplete.delay": {
+          "type": "integer",
+          "minimum": 50,
+          "maximum": 1500,
+          "default": 250,
+          "scope": "application",
+          "description": "Typing debounce in milliseconds."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "kernivio.agent",
+        "title": "Kernivio: Start Agent Session",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.rollback",
+        "title": "Kernivio: Roll Back Agent Change",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.activity",
+        "title": "Kernivio: Show Agent Activity",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.search",
+        "title": "Kernivio: Search Workspace",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.hardware",
+        "title": "Kernivio: Inspect Hardware",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "kernivio.models",
+        "title": "Kernivio: Set Up Local AI",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(server)"
+      },
+      {
+        "command": "kernivio.completionStatus",
+        "title": "Kernivio: Autocomplete Status"
+      },
+      {
+        "command": "kernivio.chat",
+        "title": "Kernivio: Open Local Chat",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.inlineChat",
+        "title": "Kernivio: Ask About Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.explain",
+        "title": "Kernivio: Explain Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.fix",
+        "title": "Kernivio: Fix Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.refactor",
+        "title": "Kernivio: Refactor Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.tests",
+        "title": "Kernivio: Generate Tests for Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.document",
+        "title": "Kernivio: Document Selection",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.edit",
+        "title": "Kernivio: Edit Selection with Instructions",
+        "enablement": "isWorkspaceTrusted"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "kernivio.hardware",
+          "when": "view == kernivio.status",
+          "group": "navigation"
+        },
+        {
+          "command": "kernivio.models",
+          "when": "view == kernivio.status",
+          "group": "navigation"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "kernivio.inlineChat",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.explain",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.fix",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.refactor",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.tests",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.document",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        },
+        {
+          "command": "kernivio.edit",
+          "when": "editorHasSelection && isWorkspaceTrusted",
+          "group": "kernivio"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit && vite build && esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.js && node build-search.mjs",
+    "typecheck": "tsc --noEmit",
+    "vsix": "vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../kernivio-dev.vsix"
+  },
+  "dependencies": {
+    "@kernivio/agent-core": "workspace:*",
+    "@kernivio/codebase-indexer": "workspace:*",
+    "@kernivio/foundation": "workspace:*",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "@kernivio/hardware-profiler": "workspace:*",
+    "@kernivio/inference-core": "workspace:*",
+    "@kernivio/autocomplete-engine": "workspace:*",
+    "@kernivio/chat-engine": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "^3.7.0",
+    "esbuild": "^0.28.1",
+    "vite": "^7.2.0",
+    "zod": "^4.1.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ]
+}

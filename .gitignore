@@ -1,0 +1,8 @@
+node_modules/
+.bootstrap/
+.turbo/
+dist/
+*.vsix
+.smoke/
+.clean/
+*.tsbuildinfo

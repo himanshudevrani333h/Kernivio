@@ -1,0 +1,29 @@
+{
+  "name": "kernivio",
+  "private": true,
+  "packageManager": "pnpm@10.33.0",
+  "scripts": {
+    "build": "turbo run build",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "format": "prettier --write .",
+    "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "package": "pnpm build && pnpm --filter kernivio-extension run vsix",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:agent": "turbo run build --filter=@kernivio/agent-core --filter=@kernivio/inference-core && node scripts/agent.mjs",
+    "smoke:retrieval": "turbo run build --filter=@kernivio/codebase-indexer --filter=@kernivio/inference-core && node scripts/retrieval.mjs",
+    "smoke:hardware": "pnpm --filter @kernivio/hardware-profiler build && node scripts/hardware.mjs",
+    "smoke:inference": "turbo run build --filter=@kernivio/inference-core && node scripts/inference.mjs",
+    "smoke:autocomplete": "turbo run build --filter=@kernivio/autocomplete-engine --filter=@kernivio/inference-core && node scripts/autocomplete.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "turbo": "^2.5.0",
+    "eslint": "^9.39.0",
+    "typescript-eslint": "^8.48.0",
+    "prettier": "^3.7.0",
+    "vitest": "^4.0.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@types/node": "^22.0.0"
+  }
+}

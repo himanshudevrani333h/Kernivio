@@ -1,0 +1,148 @@
+import type { Capability } from "@kernivio/hardware-profiler";
+export const MiB = 1024 ** 2;
+export const embeddingModel = Object.freeze({
+  name: "all-minilm:22m",
+  digest: "1b226e2802dbb772b5fc32a58f103ca1804ef7501331012de126ab22f67475ef",
+  source: "https://registry.ollama.ai/v2/library/all-minilm/manifests/22m",
+  backend: "ollama",
+  license: "Apache-2.0",
+  quantization: "F16",
+  context: 256,
+  dimensions: 384,
+  bytes: 45960996,
+});
+export const capabilities = {
+  streaming: true,
+  cancellation: true,
+  lifecycle: true,
+  health: true,
+  chat: true,
+  fim: true,
+  tools: false,
+  vision: false,
+  embeddings: false,
+  structured: false,
+} as const;
+function entry(tag: string, digest: string, bytes: number, kvPerToken: number) {
+  return Object.freeze({
+    name: "qwen2.5-coder:" + tag,
+    digest,
+    bytes,
+    kvPerToken,
+    source:
+      "https://registry.ollama.ai/v2/library/qwen2.5-coder/manifests/" + tag,
+    license: "Apache-2.0",
+    quantization: "Q4_K_M",
+    backend: "ollama",
+    context: 2048,
+    capabilities,
+    quality: null,
+    speed: null,
+  });
+}
+export const registry = Object.freeze([
+  entry(
+    "0.5b",
+    "4ff64a7f502a08b7616edb8ca0a79eb1853fc363d842b7df4b46915d11a3fb09",
+    397821516,
+    12288,
+  ),
+  entry(
+    "1.5b",
+    "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+    986062089,
+    28672,
+  ),
+]);
+export type Model = (typeof registry)[number];
+export type Local = { name: string; digest: string };
+export type Inventory = {
+  version: string;
+  installed: Local[];
+  running: Local[];
+};
+export class InferenceError extends Error {}
+export function requiredDisk(model: Model) {
+  return model.bytes + 256 * MiB;
+}
+export function available(model: Model, items: Local[]) {
+  return items.some((i) => i.name === model.name && i.digest === model.digest);
+}
+export function routes(
+  h: Capability,
+  state: Inventory,
+  timings: Readonly<Record<string, number>> = {},
+) {
+  if (h.host !== "local")
+    throw new InferenceError(
+      "A remote extension host cannot inspect the local runtime.",
+    );
+  return registry
+    .map((model) => {
+      const installed = available(model, state.installed);
+      const warm = installed && available(model, state.running);
+      const prior = state.installed.find((i) => i.name === model.name);
+      const conflict = !installed && prior !== undefined;
+      const replaceDigest =
+        conflict && /^[a-f0-9]{64}$/.test(prior.digest)
+          ? prior.digest
+          : undefined;
+      const estimate =
+        model.bytes + model.kvPerToken * model.context + 384 * MiB;
+      const free = h.freeBytes;
+      const reserve = 384 * MiB;
+      const gpu =
+        !h.unified &&
+        h.gpus?.some(
+          (g) =>
+            g.backendHint &&
+            g.dedicatedBytes !== null &&
+            g.dedicatedBytes >= estimate + 512 * MiB,
+        );
+      const reason =
+        conflict && !replaceDigest
+          ? "Remote or unrecognized model; replacement blocked."
+          : free === null
+            ? "Free memory unknown."
+            : free < reserve + (warm ? 64 * MiB : gpu ? 384 * MiB : estimate)
+              ? "Insufficient free memory."
+              : !installed &&
+                  (h.homeDiskFreeBytes === null ||
+                    h.homeDiskFreeBytes < requiredDisk(model))
+                ? "Insufficient or unknown disk space."
+                : null;
+      const measured = timings[model.digest];
+      const latency =
+        measured !== undefined && Number.isFinite(measured) && measured > 0
+          ? measured
+          : null;
+      return {
+        replaceDigest,
+        latency,
+        model,
+        installed,
+        warm,
+        estimate,
+        reason,
+        explanation: warm
+          ? "Already loaded"
+          : installed
+            ? "Reuse verified local model"
+            : gpu
+              ? "GPU candidate; driver support not guaranteed"
+              : "Fits estimated RAM budget",
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(!!a.reason) - Number(!!b.reason) ||
+        Number(b.warm) - Number(a.warm) ||
+        Number(b.installed) - Number(a.installed) ||
+        (a.latency !== null && b.latency !== null
+          ? a.latency - b.latency
+          : 0) ||
+        ((h.freeBytes ?? 0) < 3 * 1024 * MiB
+          ? a.estimate - b.estimate
+          : b.estimate - a.estimate),
+    );
+}

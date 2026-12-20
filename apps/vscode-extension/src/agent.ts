@@ -1,0 +1,407 @@
+import * as vscode from "vscode";
+import { join, relative } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  createTools,
+  runAgent,
+  modelTurn,
+  type Decide,
+  type Mode,
+  type Review,
+} from "@kernivio/agent-core";
+import { workspaceRoots } from "@kernivio/codebase-indexer";
+import { sensitive } from "@kernivio/autocomplete-engine";
+import { Ollama, available, registry } from "@kernivio/inference-core";
+import { trusted } from "./context";
+import type { registerSearch } from "./search";
+
+type Session = Awaited<ReturnType<typeof createTools>>;
+const modes: Mode[] = ["ask", "plan", "edit", "agent", "debug"];
+
+export function registerAgent(
+  context: vscode.ExtensionContext,
+  busy: () => boolean,
+  lookup: ReturnType<typeof registerSearch>["lookup"],
+) {
+  const logs: string[] = [];
+  const checkpoints: Session[] = [];
+  const changes = new vscode.EventEmitter<vscode.Uri>();
+  const activityUri = vscode.Uri.parse("kernivio-agent:/Agent%20Activity.txt");
+  const previews = new Map<string, string>();
+  let active: AbortController | undefined;
+  let generation = 0;
+  let reviewing = false;
+  function log(message: string) {
+    logs.push(message);
+    if (logs.length > 200) logs.shift();
+    changes.fire(activityUri);
+  }
+  async function show() {
+    if (!trusted()) return;
+    const doc = await vscode.workspace.openTextDocument(activityUri);
+    const editor = await vscode.window.showTextDocument(doc, {
+      preview: false,
+    });
+    editor.revealRange(doc.lineAt(doc.lineCount - 1).range);
+  }
+  async function approve(review: Review, signal: AbortSignal) {
+    if (signal.aborted || !trusted()) return false;
+    const uri = vscode.Uri.parse(
+      "kernivio-agent:/" + randomUUID() + "/Review.txt",
+    );
+    const command = review.kind === "command";
+    const details = command
+      ? "This runs local code. Permissions are limited, but this is not a sandbox.\nExternal effects cannot be rolled back. Reject if the code is untrusted.\n\n" +
+        JSON.stringify(
+          {
+            cwd: review.cwd,
+            executable: review.executable,
+            arguments: review.args,
+          },
+          null,
+          2,
+        )
+      : "Review the exact saved-file change. Each text value is JSON escaped. A null state means no file.\n\n" +
+        JSON.stringify(review, null, 2);
+    previews.set(uri.toString(), details);
+    const token = new vscode.CancellationTokenSource();
+    const abort = () => token.cancel();
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      await vscode.window.showTextDocument(
+        await vscode.workspace.openTextDocument(uri),
+        { preview: true },
+      );
+      if (!trusted() || signal.aborted) return false;
+      const yes = command ? "Run once" : "Apply to disk once";
+      reviewing = true;
+      const choice = await vscode.window.showQuickPick(
+        ["Reject", yes],
+        {
+          title:
+            "Kernivio · " +
+            review.operation +
+            " · review the full request before approving",
+          ignoreFocusOut: true,
+        },
+        token.token,
+      );
+      return choice === yes && trusted() && !signal.aborted;
+    } finally {
+      reviewing = false;
+      signal.removeEventListener("abort", abort);
+      token.dispose();
+      previews.delete(uri.toString());
+      const tabs = vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .filter(
+          (tab) =>
+            tab.input instanceof vscode.TabInputText &&
+            tab.input.uri.toString() === uri.toString(),
+        );
+      if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
+    }
+  }
+  async function createSession(mode: Mode, index: number) {
+    const folders = vscode.workspace.workspaceFolders;
+    if (
+      !trusted() ||
+      !folders?.[index] ||
+      folders.some((f) => f.uri.scheme !== "file" || f.uri.authority)
+    )
+      throw Error("Local folders required");
+    const epoch = generation;
+    const roots = await workspaceRoots(folders.map((f) => f.uri.fsPath));
+    const session = Symbol();
+    const windows = process.platform === "win32";
+    const programs = process.env.ProgramFiles ?? "C:\\Program Files";
+    return createTools({
+      paths: [roots[index]!],
+      scope: () => ({
+        session,
+        mode,
+        roots: [0],
+        local: !vscode.env.remoteName,
+        trusted: trusted() && epoch === generation,
+      }),
+      clean: (absolute) =>
+        !vscode.workspace.textDocuments.some(
+          (doc) =>
+            doc.uri.scheme === "file" &&
+            doc.isDirty &&
+            relative(absolute, doc.fileName) === "",
+        ),
+      approve,
+      git: windows ? join(programs, "Git", "cmd", "git.exe") : "/usr/bin/git",
+      node: windows ? join(programs, "nodejs", "node.exe") : "/usr/bin/node",
+      diagnostics: async (absolute) =>
+        JSON.stringify(
+          vscode.languages
+            .getDiagnostics(vscode.Uri.file(absolute))
+            .slice(0, 10)
+            .map((d) => ({
+              line: d.range.start.line + 1,
+              severity: d.severity,
+              message: d.message.slice(0, 200),
+            })),
+        ),
+      lookup: async (call, signal) =>
+        JSON.stringify(
+          (
+            await lookup(
+              call.tool === "symbols" ? "symbols" : "keywords",
+              call.query,
+              signal,
+              index,
+            )
+          ).map(({ label, path, line, offset }) => ({
+            label,
+            path,
+            line,
+            offset,
+          })),
+        ),
+    });
+  }
+  async function model(signal: AbortSignal): Promise<Decide> {
+    const provider = new Ollama();
+    const inventory = await provider.inspect(signal);
+    const pin = context.globalState.get<string>("kernivio.pin");
+    const choices = registry.filter(
+      (m) => m.capabilities.chat && available(m, inventory.installed),
+    );
+    const selected =
+      choices.find((m) => m.digest === pin) ??
+      choices.find((m) => available(m, inventory.running)) ??
+      choices[0];
+    if (!selected) throw Error("Model unavailable");
+    log("Local model: " + selected.name);
+    return async (turn, abort) => {
+      if (!trusted()) throw Error("Trust changed");
+      const { prompt, format } = modelTurn(turn);
+      let reply = "";
+      const generation = await provider.chat(
+        selected,
+        [{ role: "user", content: prompt }],
+        abort,
+        (s) => {
+          reply += s;
+        },
+        format,
+      );
+      if (generation.truncated) throw Error("Truncated decision");
+      return reply;
+    };
+  }
+  async function start(
+    mode: Mode,
+    index: number,
+    task: string,
+    fixture?: Decide,
+  ) {
+    if (
+      active ||
+      busy() ||
+      !trusted() ||
+      !modes.includes(mode) ||
+      sensitive.test(task)
+    )
+      throw Error("Unavailable");
+    if (checkpoints.length >= 10 && ["edit", "agent"].includes(mode))
+      throw Error("Checkpoint capacity");
+    const controller = new AbortController();
+    active = controller;
+    let tools: Session | undefined;
+    try {
+      log(
+        "\n━━ " +
+          mode.toUpperCase() +
+          " · " +
+          new Date().toLocaleTimeString() +
+          " ━━",
+      );
+      await show();
+      return await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          cancellable: true,
+          title: "Kernivio · " + mode,
+        },
+        async (progress, token) => {
+          const cancel = token.onCancellationRequested(() =>
+            controller.abort(),
+          );
+          try {
+            const session = await createSession(mode, index);
+            tools = session;
+            const decide = fixture ?? (await model(controller.signal));
+            return await runAgent({
+              mode,
+              task,
+              signal: controller.signal,
+              decide,
+              invoke: async (raw, signal) => {
+                const outcome = await session.invoke(raw, signal);
+                if (outcome.status === "executed")
+                  log(
+                    "Process output (untrusted): " +
+                      JSON.stringify(outcome.text),
+                  );
+                return outcome;
+              },
+              activity: (text) => {
+                log(text.replace(/\r?\n/g, "\n    "));
+                if (!text.startsWith("Model"))
+                  progress.report({ message: text });
+              },
+            });
+          } finally {
+            cancel.dispose();
+          }
+        },
+      );
+    } finally {
+      if (tools?.checkpoints().length) {
+        checkpoints.push(tools);
+        log(
+          "Changes recorded. Use Kernivio: Roll Back Agent Change before closing the window.",
+        );
+      }
+      active = undefined;
+      if (trusted()) await show();
+    }
+  }
+  async function prompt() {
+    if (
+      active ||
+      busy() ||
+      !trusted() ||
+      !vscode.workspace.workspaceFolders?.length
+    ) {
+      void vscode.window.showWarningMessage(
+        "Open a trusted local workspace and finish other Kernivio operations first.",
+      );
+      return;
+    }
+    const selected = await vscode.window.showQuickPick(modes, {
+      title: "Agent mode · Ask and Plan are read-only",
+    });
+    const mode = modes.find((value) => value === selected);
+    if (!mode) return;
+    const folder =
+      vscode.workspace.workspaceFolders.length === 1
+        ? vscode.workspace.workspaceFolders[0]
+        : await vscode.window.showWorkspaceFolderPick({
+            placeHolder: "Choose one root for this run",
+          });
+    if (!folder) return;
+    const task = await vscode.window.showInputBox({
+      title: "Kernivio · " + mode + " · " + folder.name,
+      prompt:
+        "Saved file excerpts and tool observations may go to local Ollama. Each change and process needs approval.",
+      validateInput: (t) =>
+        !t.trim() || Buffer.byteLength(t) > 512 || sensitive.test(t)
+          ? "Use a short task without credentials (512 UTF-8 bytes maximum)."
+          : undefined,
+    });
+    if (
+      !task ||
+      vscode.workspace.workspaceFolders?.[folder.index]?.uri.toString() !==
+        folder.uri.toString()
+    )
+      return;
+    try {
+      await start(mode, folder.index, task);
+    } catch {
+      void vscode.window.showWarningMessage(
+        "Session unavailable. Check workspace, installed local model and checkpoint capacity.",
+      );
+    }
+  }
+  async function undo(session: Session, index: number) {
+    if (active || busy() || !trusted()) return;
+    const controller = new AbortController();
+    active = controller;
+    try {
+      const status = await session.rollback(
+        index,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(60000)]),
+      );
+      if (!session.checkpoints().length)
+        checkpoints.splice(checkpoints.indexOf(session), 1);
+      log("Rollback: " + status);
+      if (status === "conflict")
+        void vscode.window.showWarningMessage(
+          "Rollback blocked. Check concurrent edits and newer checkpoints.",
+        );
+      return status;
+    } finally {
+      active = undefined;
+    }
+  }
+  async function rollback() {
+    if (active || !trusted()) return;
+    const choices = checkpoints
+      .flatMap((session, n) =>
+        session.checkpoints().map((item) => ({
+          label: item.operation + " · " + item.paths.join(" → "),
+          description: "Run " + (n + 1),
+          session,
+          index: item.index,
+        })),
+      )
+      .reverse();
+    if (!choices.length) {
+      void vscode.window.showInformationMessage(
+        "No agent checkpoints in this window.",
+      );
+      return;
+    }
+    const pick = await vscode.window.showQuickPick(choices, {
+      title: "Select one change to review for rollback",
+    });
+    if (pick)
+      try {
+        await undo(pick.session, pick.index);
+      } catch {
+        void vscode.window.showWarningMessage("Checkpoint unavailable.");
+      }
+  }
+  function reset() {
+    generation++;
+    active?.abort();
+    checkpoints.length = 0;
+    logs.length = 0;
+    changes.fire(activityUri);
+  }
+  context.subscriptions.push(
+    vscode.workspace.registerTextDocumentContentProvider("kernivio-agent", {
+      onDidChange: changes.event,
+      provideTextDocumentContent: (uri) =>
+        trusted()
+          ? uri.toString() === activityUri.toString()
+            ? logs.join("\n")
+            : previews.get(uri.toString())
+          : undefined,
+    }),
+    vscode.commands.registerCommand("kernivio.agent", prompt),
+    vscode.commands.registerCommand("kernivio.activity", show),
+    vscode.commands.registerCommand("kernivio.rollback", rollback),
+    vscode.workspace.onDidChangeWorkspaceFolders(reset),
+    { dispose: reset },
+    changes,
+  );
+  return {
+    busy: () => !!active,
+    test:
+      context.extensionMode === vscode.ExtensionMode.Test
+        ? {
+            start,
+            reviewing: () => reviewing,
+            undo: (index: number) => undo(checkpoints.at(-1)!, index),
+            cancel: () => active?.abort(),
+            count: () => checkpoints.at(-1)?.checkpoints().length ?? 0,
+          }
+        : undefined,
+  };
+}

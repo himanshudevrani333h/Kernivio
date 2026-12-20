@@ -1,0 +1,16 @@
+{
+  "name": "@kernivio/inference-core",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kernivio/hardware-profiler": "workspace:*",
+    "zod": "^4.1.0"
+  }
+}

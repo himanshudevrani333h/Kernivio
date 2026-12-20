@@ -1,0 +1,12 @@
+**/*
+!dist/extension.js
+!dist/ui/status.js
+!package.json
+!README.md
+
+!dist/ui/chat.css
+!dist/search-worker.mjs
+!dist/tree-sitter.cjs
+!dist/tree-sitter.wasm
+!dist/tree-sitter-typescript.wasm
+!dist/parser-notices.txt
