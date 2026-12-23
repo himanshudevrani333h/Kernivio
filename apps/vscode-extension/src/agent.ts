@@ -11,8 +11,14 @@ import {
 } from "@kernivio/agent-core";
 import { workspaceRoots } from "@kernivio/codebase-indexer";
 import { sensitive } from "@kernivio/autocomplete-engine";
-import { Ollama, available, registry } from "@kernivio/inference-core";
+import { routing } from "./routing";
 import { trusted } from "./context";
+import {
+  composePreset,
+  presetSchema,
+  presets,
+  type Preset,
+} from "@kernivio/chat-engine";
 import type { registerSearch } from "./search";
 
 type Session = Awaited<ReturnType<typeof createTools>>;
@@ -164,30 +170,27 @@ export function registerAgent(
     });
   }
   async function model(signal: AbortSignal): Promise<Decide> {
-    const provider = new Ollama();
-    const inventory = await provider.inspect(signal);
-    const pin = context.globalState.get<string>("kernivio.pin");
-    const choices = registry.filter(
-      (m) => m.capabilities.chat && available(m, inventory.installed),
-    );
-    const selected =
-      choices.find((m) => m.digest === pin) ??
-      choices.find((m) => available(m, inventory.running)) ??
-      choices[0];
-    if (!selected) throw Error("Model unavailable");
-    log("Local model: " + selected.name);
+    signal.throwIfAborted();
+    const provider = routing(context);
+    let last = "";
     return async (turn, abort) => {
       if (!trusted()) throw Error("Trust changed");
       const { prompt, format } = modelTurn(turn);
       let reply = "";
       const generation = await provider.chat(
-        selected,
+        turn.step === 0 ? "plan" : "agent",
         [{ role: "user", content: prompt }],
         abort,
         (s) => {
           reply += s;
         },
         format,
+        (route) => {
+          if (route.model.name !== last) {
+            last = route.model.name;
+            log("Local model: " + last);
+          }
+        },
       );
       if (generation.truncated) throw Error("Truncated decision");
       return reply;
@@ -271,7 +274,94 @@ export function registerAgent(
       if (trusted()) await show();
     }
   }
-  async function prompt() {
+  const presetKey = "kernivio.agentPresets.v1";
+  async function loadPresets() {
+    return presets.parse(
+      JSON.parse((await context.secrets.get(presetKey)) ?? "[]"),
+    );
+  }
+  async function savePreset(input: Preset) {
+    const item = presetSchema.parse(input);
+    if (!trusted() || sensitive.test(item.name + composePreset(item)))
+      throw Error("Invalid preset");
+    const list = await loadPresets();
+    if (list.some((p) => p.name === item.name)) throw Error("Duplicate preset");
+    await context.secrets.store(
+      presetKey,
+      JSON.stringify(presets.parse([...list, item])),
+    );
+  }
+  async function manage() {
+    if (!trusted() || active || busy()) return;
+    try {
+      const list = await loadPresets();
+      const choice = await vscode.window.showQuickPick(
+        [
+          { label: "Create agent profile", item: undefined },
+          ...list.map((item) => ({
+            label: item.name,
+            description: item.mode,
+            detail: item.instructions + " · " + item.prompt,
+            item,
+          })),
+        ],
+        {
+          title:
+            "Local agent profiles · select to reuse a prompt or remove a profile",
+        },
+      );
+      if (!choice) return;
+      if (choice.item) {
+        const action = await vscode.window.showQuickPick(
+          ["Review task", "Remove profile"],
+          { title: choice.item.name + " · " + choice.item.mode },
+        );
+        if (action === "Review task") {
+          await prompt(choice.item);
+          return;
+        }
+        if (
+          action === "Remove profile" &&
+          (await vscode.window.showWarningMessage(
+            "Remove " + choice.item.name + "?",
+            { modal: true },
+            "Remove",
+          )) === "Remove"
+        )
+          await context.secrets.store(
+            presetKey,
+            JSON.stringify(list.filter((p) => p !== choice.item)),
+          );
+        return;
+      }
+      const name = await vscode.window.showInputBox({
+        title: "New profile name · unique, up to 48 characters",
+      });
+      if (!name) return;
+      const selected = await vscode.window.showQuickPick(modes, {
+        title: "Default mode · permissions still apply",
+      });
+      const mode = modes.find((m) => m === selected);
+      if (!mode) return;
+      const instructions = await vscode.window.showInputBox({
+        title: "Custom instructions · up to 240 characters, no credentials",
+      });
+      if (!instructions) return;
+      const task = await vscode.window.showInputBox({
+        title: "Reusable prompt · up to 240 characters",
+      });
+      if (!task) return;
+      await savePreset({ name, mode, instructions, prompt: task });
+      void vscode.window.showInformationMessage(
+        "Profile saved. Run Kernivio: Agent Profiles to reuse it.",
+      );
+    } catch {
+      void vscode.window.showWarningMessage(
+        "Profile unavailable. Check for duplicates, credentials, length (512 bytes combined), storage or the 20-profile limit.",
+      );
+    }
+  }
+  async function prompt(profile?: Preset) {
     if (
       active ||
       busy() ||
@@ -283,9 +373,11 @@ export function registerAgent(
       );
       return;
     }
-    const selected = await vscode.window.showQuickPick(modes, {
-      title: "Agent mode · Ask and Plan are read-only",
-    });
+    const selected =
+      profile?.mode ??
+      (await vscode.window.showQuickPick(modes, {
+        title: "Agent mode · Ask and Plan are read-only",
+      }));
     const mode = modes.find((value) => value === selected);
     if (!mode) return;
     const folder =
@@ -296,6 +388,7 @@ export function registerAgent(
           });
     if (!folder) return;
     const task = await vscode.window.showInputBox({
+      ...(profile ? { value: composePreset(profile).replace("\n", " ") } : {}),
       title: "Kernivio · " + mode + " · " + folder.name,
       prompt:
         "Saved file excerpts and tool observations may go to local Ollama. Each change and process needs approval.",
@@ -384,7 +477,8 @@ export function registerAgent(
             : previews.get(uri.toString())
           : undefined,
     }),
-    vscode.commands.registerCommand("kernivio.agent", prompt),
+    vscode.commands.registerCommand("kernivio.agent", () => prompt()),
+    vscode.commands.registerCommand("kernivio.profiles", manage),
     vscode.commands.registerCommand("kernivio.activity", show),
     vscode.commands.registerCommand("kernivio.rollback", rollback),
     vscode.workspace.onDidChangeWorkspaceFolders(reset),
@@ -397,6 +491,8 @@ export function registerAgent(
       context.extensionMode === vscode.ExtensionMode.Test
         ? {
             start,
+            savePreset,
+            loadPresets,
             reviewing: () => reviewing,
             undo: (index: number) => undo(checkpoints.at(-1)!, index),
             cancel: () => active?.abort(),

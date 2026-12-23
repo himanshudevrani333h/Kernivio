@@ -1,5 +1,16 @@
 import type { Capability } from "@kernivio/hardware-profiler";
 export const MiB = 1024 ** 2;
+export const visionModel = Object.freeze({
+  quantization: "Q4_0",
+  name: "moondream:latest",
+  digest: "55fc3abd386771e5b5d1bbcc732f3c3f4df6e9f9f08f1131f9cc27ba2d1eec5b",
+  source: "https://registry.ollama.ai/v2/library/moondream/manifests/latest",
+  license: "Apache-2.0",
+  bytes: 1738451197,
+  context: 2048,
+  backend: "ollama",
+  vision: true,
+});
 export const embeddingModel = Object.freeze({
   name: "all-minilm:22m",
   digest: "1b226e2802dbb772b5fc32a58f103ca1804ef7501331012de126ab22f67475ef",
@@ -62,10 +73,14 @@ export type Inventory = {
   running: Local[];
 };
 export class InferenceError extends Error {}
+export class MemoryPressureError extends InferenceError {}
+export function estimatedBytes(model: Model, context: number) {
+  return model.bytes + model.kvPerToken * context + 384 * MiB;
+}
 export function requiredDisk(model: Model) {
   return model.bytes + 256 * MiB;
 }
-export function available(model: Model, items: Local[]) {
+export function available(model: Local, items: Local[]) {
   return items.some((i) => i.name === model.name && i.digest === model.digest);
 }
 export function routes(
@@ -87,8 +102,7 @@ export function routes(
         conflict && /^[a-f0-9]{64}$/.test(prior.digest)
           ? prior.digest
           : undefined;
-      const estimate =
-        model.bytes + model.kvPerToken * model.context + 384 * MiB;
+      const estimate = estimatedBytes(model, model.context);
       const free = h.freeBytes;
       const reserve = 384 * MiB;
       const gpu =

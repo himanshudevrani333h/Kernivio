@@ -181,7 +181,14 @@ export async function gitView(
   diff: boolean,
   only: string | undefined,
   signal: AbortSignal,
+  scope?: "staged" | "working" | { base: string },
 ) {
+  if (
+    typeof scope === "object" &&
+    (!/^[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,99}$/.test(scope.base) ||
+      scope.base.includes(".."))
+  )
+    throw Error("Invalid local base");
   if (!(await lstat(join(cwd, ".git"))).isDirectory())
     throw Error("Not a local repository");
   const exe = await executable(git, cwd);
@@ -196,22 +203,48 @@ export async function gitView(
       )
     ).out;
   const tracked = new Map<string, string>();
-  for (const entry of (await invoke("ls-files", "--stage", "-z")).split("\0")) {
-    const match = entry.match(/^100(?:644|755) ([a-f0-9]{40,64}) 0\t(.+)$/u);
-    if (match) tracked.set(match[2]!, match[1]!);
-  }
-  const head = new Map<string, string>();
-  if ((await invoke("rev-parse", "--verify", "--quiet", "HEAD")).trim()) {
-    for (const entry of (await invoke("ls-tree", "-rz", "HEAD")).split("\0")) {
+  if (typeof scope !== "object")
+    for (const entry of (await invoke("ls-files", "--stage", "-z")).split(
+      "\0",
+    )) {
+      if (scope && /^[0-7]+ [a-f0-9]+ [123]\t/.test(entry))
+        throw Error("Unresolved index");
+      const match = entry.match(/^100(?:644|755) ([a-f0-9]{40,64}) 0\t(.+)$/u);
+      if (match) tracked.set(match[2]!, match[1]!);
+    }
+  async function tree(rev: string) {
+    const entries = new Map<string, string>();
+    for (const entry of (await invoke("ls-tree", "-rz", rev)).split("\0")) {
       const match = entry.match(
         /^100(?:644|755) blob ([a-f0-9]{40,64})\t(.+)$/u,
       );
-      if (match) head.set(match[2]!, match[1]!);
+      if (match) entries.set(match[2]!, match[1]!);
     }
+    return entries;
+  }
+  const tip =
+    scope === "working"
+      ? ""
+      : (await invoke("rev-parse", "--verify", "--quiet", "HEAD")).trim();
+  let head = tip ? await tree(tip) : new Map<string, string>();
+  if (typeof scope === "object") {
+    if (!tip) throw Error("Missing HEAD");
+    const base = (
+      await invoke("merge-base", tip, "refs/heads/" + scope.base)
+    ).trim();
+    if (!/^[a-f0-9]{40,64}$/.test(base)) throw Error("No common base");
+    tracked.clear();
+    for (const [path, hash] of head) tracked.set(path, hash);
+    head = await tree(base);
   }
   const lines: string[] = [];
   function show(label: string, before: string, after: string) {
-    if (sensitive.test(before) || sensitive.test(after)) return;
+    if (
+      sensitive.test(before) ||
+      sensitive.test(after) ||
+      /[\0\uFFFD\p{Cf}]/u.test(before + after)
+    )
+      return;
     const a = before ? before.split(/\r?\n/) : [],
       b = after ? after.split(/\r?\n/) : [];
     let i = 0;
@@ -230,10 +263,17 @@ export async function gitView(
       );
   }
   const present = new Set(files);
-  for (const path of new Set([...tracked.keys(), ...head.keys(), ...files])) {
+  for (const path of new Set([
+    ...tracked.keys(),
+    ...head.keys(),
+    ...(scope ? [] : files),
+  ])) {
     signal.throwIfAborted();
     if (only && only !== path) continue;
     if (lines.length >= 40) break;
+    if (scope && scope !== "working" && head.get(path) === tracked.get(path))
+      continue;
+    if (scope && /[\p{Cc}\p{Cf}]/u.test(path)) continue;
     const text = present.has(path) ? await read(path) : undefined;
     if (text === undefined && !(await deleted(path))) continue;
     const prior = head.get(path),
@@ -255,6 +295,7 @@ export async function gitView(
         ? "?"
         : " ";
     if (staged === " " && work === " ") continue;
+    if (scope === "working" && work === " ") continue;
     if (!diff) {
       lines.push(
         (staged === " " && work === "?" ? "??" : staged + work) + " " + path,
@@ -263,14 +304,16 @@ export async function gitView(
     }
     if (!hash && !prior) continue;
     const indexed = hash ? await invoke("cat-file", "blob", hash) : "";
-    if (staged !== " ")
+    if (staged !== " " && scope !== "working")
       show(
-        "staged " + path,
+        (typeof scope === "object" ? "branch " : "staged ") + path,
         prior ? await invoke("cat-file", "blob", prior) : "",
         indexed,
       );
-    if (hash && work !== " ") show("working " + path, indexed, text ?? "");
+    if ((!scope || scope === "working") && hash && work !== " ")
+      show("working " + path, indexed, text ?? "");
   }
+  if (scope) return bounded(lines.join("\n"));
   return bounded(
     ["Eligible files (index / working tree)", ...lines].join("\n"),
   );

@@ -13,6 +13,37 @@ export interface Fill {
   suffix: string;
   multiline: boolean;
 }
+export function identifierChange(before: string, after: string) {
+  if (before === after || !before || !after) return;
+  let i = 0,
+    j = before.length,
+    k = after.length;
+  while (i < Math.min(j, k) && before[i] === after[i]) i++;
+  const word = /[\p{ID_Continue}$]/u;
+  while (i && word.test(before[i - 1]!)) i--;
+  while (j > i && k > i && before[j - 1] === after[k - 1]) {
+    j--;
+    k--;
+  }
+  while (j < before.length && word.test(before[j]!)) {
+    j++;
+    k++;
+  }
+  const from = before.slice(i, j),
+    to = after.slice(i, k);
+  if ([from, to].every((s) => /^[a-zA-Z_$][\w$]{0,79}$/.test(s)) && from !== to)
+    return { from, to, end: k };
+  return undefined;
+}
+export function nextIdentifier(text: string, from: string, after: number) {
+  let first: number | undefined;
+  for (const match of text.matchAll(/[\p{ID_Continue}$]+/gu)) {
+    if (match[0] !== from) continue;
+    if (match.index >= after) return match.index;
+    first ??= match.index;
+  }
+  return first;
+}
 export function eligible(path: string) {
   const normalized = path.replaceAll("\\", "/");
   return (
@@ -127,7 +158,10 @@ export interface Request {
   context: Context;
   delayMs: number;
   current: () => boolean;
-  resolve: (signal: AbortSignal) => Promise<{
+  resolve: (
+    signal: AbortSignal,
+    input: Fill,
+  ) => Promise<{
     digest: string;
     fill: (input: Fill, signal: AbortSignal) => Promise<string>;
   }>;
@@ -160,7 +194,7 @@ export class Autocomplete {
       if (!input || !valid()) return;
       if (request.delayMs) await delay(request.delayMs, undefined, { signal });
       if (!valid()) return;
-      const model = await request.resolve(signal);
+      const model = await request.resolve(signal, input);
       if (!valid()) return;
       const key = createHash("sha256")
         .update(

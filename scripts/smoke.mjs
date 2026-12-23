@@ -18,6 +18,7 @@ else execFileSync("unzip", ["-q", vsix, "-d", temp]);
 const extensionDevelopmentPath = resolve(temp, "extension");
 for (const file of [
   "package.json",
+  "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",
   "dist/tree-sitter.cjs",
@@ -31,12 +32,72 @@ for (const file of [
     throw Error("Missing VSIX asset: " + file);
 }
 const symbolFixture =
+  process.env.KERNIVIO_ROUTING_SMOKE === "1" ||
+  process.env.KERNIVIO_MCP_SMOKE === "1" ||
+  !!process.env.KERNIVIO_WORKFLOW_SMOKE ||
+  process.env.KERNIVIO_REVIEW_SMOKE === "1" ||
+  process.env.KERNIVIO_REVIEW_SMOKE === "offline" ||
   process.env.KERNIVIO_SYMBOL_SMOKE === "1" ||
   process.env.KERNIVIO_AGENT_SMOKE === "1"
     ? mkdtempSync(resolve(tmpdir(), "kernivio-symbols-"))
     : undefined;
 try {
   if (symbolFixture) {
+    if (process.env.KERNIVIO_WORKFLOW_SMOKE) {
+      const { default: png } = await import("../tests/fixture-image.cjs");
+      writeFileSync(resolve(symbolFixture, "circle.png"), png());
+      writeFileSync(
+        resolve(symbolFixture, "rename.js"),
+        "const count = 1;\nconsole.log(count);\n",
+      );
+      writeFileSync(
+        resolve(symbolFixture, "conflict.js"),
+        "<<<<<<< HEAD\nconst n = 1;\n=======\nconst n = 2;\n>>>>>>> feature\n",
+      );
+      const git = (...args) =>
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.autocrlf=false",
+            "-c",
+            "core.hooksPath=" + resolve(symbolFixture, "no-hooks"),
+            ...args,
+          ],
+          {
+            cwd: symbolFixture,
+            env: {
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              GIT_CONFIG_NOSYSTEM: "1",
+              GIT_CONFIG_GLOBAL:
+                process.platform === "win32" ? "NUL" : "/dev/null",
+            },
+          },
+        );
+      git("init", "-q", "-b", "main");
+      for (let i = 1; i <= 4; i++) {
+        writeFileSync(
+          resolve(symbolFixture, "amount.js"),
+          "const amount = " + i + ";\n",
+        );
+        if (i < 4) git("add", "amount.js");
+        if (i < 3) git("commit", "-qm", "fixture " + i);
+        if (i === 1) git("checkout", "-qb", "feature");
+      }
+    }
+    if (["1", "offline"].includes(process.env.KERNIVIO_REVIEW_SMOKE))
+      writeFileSync(
+        resolve(symbolFixture, "review.js"),
+        "const divide = (a,b) => a/b;\nconst first = items => items[0];\n" +
+          "x".repeat(1001),
+      );
     if (process.env.KERNIVIO_AGENT_SMOKE === "1") {
       writeFileSync(
         resolve(symbolFixture, "math.cjs"),
@@ -68,11 +129,22 @@ try {
   }
   // A terminal inherited from Electron can otherwise launch Code as Node.
   delete process.env.ELECTRON_RUN_AS_NODE;
+  if (process.env.KERNIVIO_NATIVE_SMOKE === "1") {
+    process.env.KERNIVIO_FIXTURE_SERVER = resolve(
+      ".smoke/ollama02/lib/ollama/llama-server.exe",
+    );
+    process.env.KERNIVIO_FIXTURE_GGUF = resolve(
+      ".smoke/ollama02/models/blobs/sha256-20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0",
+    );
+  }
   await runTests({
     vscodeExecutablePath: process.env.VSCODE_EXECUTABLE_PATH,
     extensionDevelopmentPath,
     extensionTestsPath: resolve("tests/host.cjs"),
     launchArgs: [
+      ...(process.env.KERNIVIO_NATIVE_ONLY === "1"
+        ? ["--disable-gpu", "--disable-updates", "--skip-release-notes"]
+        : []),
       ...(symbolFixture ? [symbolFixture, "--disable-workspace-trust"] : []),
       "--disable-extensions",
       "--disable-telemetry",

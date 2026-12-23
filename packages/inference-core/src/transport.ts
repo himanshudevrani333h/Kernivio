@@ -1,4 +1,4 @@
-import { InferenceError } from "./registry.js";
+import { InferenceError, MemoryPressureError } from "./registry.js";
 export type Requester = typeof fetch;
 export async function* frames(response: Response, signal: AbortSignal) {
   if (!response.body) throw new InferenceError("Missing response stream.");
@@ -30,10 +30,12 @@ export async function* frames(response: Response, signal: AbortSignal) {
             /out of memory|requires more system memory|allocate memory/i.test(
               item.error,
             );
+          if (oom)
+            throw new MemoryPressureError(
+              "Not enough memory. Unload unused models or choose a smaller model.",
+            );
           throw new InferenceError(
-            oom
-              ? "Not enough memory. Unload unused models or choose a smaller model."
-              : "Ollama rejected the request. Check the service and retry.",
+            "Ollama rejected the request. Check the service and retry.",
           );
         }
         yield item;

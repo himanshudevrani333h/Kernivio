@@ -3,6 +3,8 @@ import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
 import {
   action,
+  lineReviewComment,
+  lineReviewRequest,
   Conversations,
   fresh,
   history,
@@ -12,6 +14,15 @@ import {
 } from "../packages/chat-engine/src/index";
 import { Ollama, registry } from "../packages/inference-core/src/index";
 import { Markdown } from "../apps/vscode-extension/src/Markdown";
+it("limits review inputs and rejects model-supplied locations or controls", () => {
+  expect(lineReviewRequest("return a/b").prompt).toContain("return a/b");
+  for (const line of [" ", "a\nb", "界".repeat(334)])
+    expect(() => lineReviewRequest(line)).toThrow();
+  expect(lineReviewComment('{"comment":" Check zero. "}')).toBe("Check zero.");
+  for (const comment of ["", "a\nb", "x\u202ey", "a".repeat(513)])
+    expect(() => lineReviewComment(JSON.stringify({ comment }))).toThrow();
+  expect(() => lineReviewComment('{"comment":"test","line":2}')).toThrow();
+});
 const requireFromApp = createRequire(
   new URL("../apps/vscode-extension/package.json", import.meta.url),
 );

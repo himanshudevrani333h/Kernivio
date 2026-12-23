@@ -17,6 +17,27 @@ import {
   type Result,
 } from "./process.js";
 export type { Result, Change, Invocation };
+export async function reviewChanges(
+  root: string,
+  git: string,
+  scope: "working" | "staged" | { base: string },
+  signal: AbortSignal,
+) {
+  const files = await filesFor([root], () => true);
+  const inventory = await createInventory(files.roots);
+  const eligible = (await inventory.refresh(0, signal)).changed;
+  return gitView(
+    files.roots[0]!,
+    git,
+    eligible,
+    (path) => files.read(0, path),
+    (path) => files.deleted(0, path),
+    true,
+    undefined,
+    signal,
+    scope,
+  );
+}
 export type Review = Change | Invocation;
 export interface Ports {
   paths: readonly string[];

@@ -138,8 +138,10 @@ textarea {
   color: var(--vscode-input-foreground);
   max-height: 35vh;
 }
-textarea:focus-visible {
-  outline: none;
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
 }
 .chip {
   max-width: 100%;

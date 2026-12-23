@@ -71,6 +71,85 @@
     },
     "commands": [
       {
+        "command": "kernivio.native",
+        "title": "Kernivio: Chat with a Native Runtime",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.routing",
+        "title": "Kernivio: Show Local Routing Status",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.sequential",
+        "title": "Kernivio: Plan, Draft and Review Locally",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.mcp",
+        "title": "Kernivio: Explore Local MCP Server",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.nextEdit",
+        "title": "Kernivio: Suggest Next Edit",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.resolveConflict",
+        "title": "Kernivio: Resolve Current Merge Conflict",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.profiles",
+        "title": "Kernivio: Agent Profiles",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.reviewStaged",
+        "title": "Kernivio: Review Staged Changes",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.reviewWorking",
+        "title": "Kernivio: Review Unstaged Changes",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.commitDraft",
+        "title": "Kernivio: Draft Commit Message",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.branchSummary",
+        "title": "Kernivio: Summarize Local Branch",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.prDraft",
+        "title": "Kernivio: Draft Pull Request Locally",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.describeImage",
+        "title": "Kernivio: Describe Local PNG",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.reviewLine",
+        "title": "Kernivio: Review Current Line",
+        "enablement": "isWorkspaceTrusted && editorTextFocus"
+      },
+      {
+        "command": "kernivio.nextReview",
+        "title": "Kernivio: Go to Next Review Comment",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.clearReviews",
+        "title": "Kernivio: Clear Review Comments"
+      },
+      {
         "command": "kernivio.agent",
         "title": "Kernivio: Start Agent Session",
         "enablement": "isWorkspaceTrusted"

@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   createTools,
+  reviewChanges,
   runAgent,
   type Ports,
   type Review,
@@ -24,6 +25,28 @@ const git =
     ? "C:\\Program Files\\Git\\cmd\\git.exe"
     : "/usr/bin/git";
 const signal = new AbortController().signal;
+it("isolates staged and working excerpts and rejects remote or option-shaped bases", async () => {
+  execFileSync(git, ["init", "--quiet"], { cwd: root });
+  execFileSync(git, ["-c", "core.autocrlf=false", "add", "math.cjs"], {
+    cwd: root,
+  });
+  await writeFile(join(root, "math.cjs"), "const workingOnly = 42;\n");
+  const staged = await reviewChanges(root, git, "staged", signal);
+  const working = await reviewChanges(root, git, "working", signal);
+  expect(staged).toContain("+module.exports");
+  expect(staged).not.toContain("workingOnly");
+  expect(working).toContain("+const workingOnly");
+  expect(working).not.toContain("staged math");
+  for (const base of [
+    "--help",
+    "https://github.com/example/repo",
+    "../main",
+    "main:secret",
+  ])
+    await expect(reviewChanges(root, git, { base }, signal)).rejects.toThrow(
+      "Invalid local base",
+    );
+}, 20000);
 let base: string, root: string, other: string;
 const source = "module.exports = (a,b) => a-b;\n";
 const testFile =

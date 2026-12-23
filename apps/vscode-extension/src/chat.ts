@@ -10,15 +10,10 @@ import {
   type Store,
   type View,
 } from "@kernivio/chat-engine";
-import {
-  Ollama,
-  available,
-  registry,
-  InferenceError,
-  type ChatMessage,
-} from "@kernivio/inference-core";
+import { InferenceError, type ChatMessage } from "@kernivio/inference-core";
 import { capture, target, checkFile, bounded, safe, trusted } from "./context";
 import { Proposals } from "./proposals";
+import { routing } from "./routing";
 
 const instructions = {
   explain: "Explain this code and its assumptions.",
@@ -33,7 +28,7 @@ export function registerChat(
   context: vscode.ExtensionContext,
   modelsBusy: () => boolean,
 ) {
-  const provider = new Ollama();
+  const provider = routing(context);
   const proposals = new Proposals();
   const annotation = vscode.window.createTextEditorDecorationType({
     after: {
@@ -117,22 +112,11 @@ export function registerChat(
     input: ChatMessage[],
     signal: AbortSignal,
     emit: (s: string) => void,
+    task: "chat" | "edit" = "chat",
   ) {
-    const inventory = await provider.inspect(signal);
-    const selected = context.globalState.get<string>("kernivio.pin");
-    const installed = registry.filter(
-      (m) => m.capabilities.chat && available(m, inventory.installed),
-    );
-    const model =
-      installed.find((m) => m.digest === selected) ??
-      installed.find((m) => available(m, inventory.running)) ??
-      installed[0];
-    if (!model)
-      throw new ChatError(
-        "Run Kernivio: Set Up Local AI to install a verified model.",
-      );
-    modelName = model.name;
-    return provider.chat(model, input, signal, emit);
+    return provider.chat(task, input, signal, emit, undefined, (route) => {
+      modelName = route.model.name;
+    });
   }
   async function run(
     work: (c: Conversations, signal: AbortSignal) => Promise<void>,
@@ -329,9 +313,14 @@ export function registerChat(
         async (_, token) => {
           const cancel = token.onCancellationRequested(() => active?.abort());
           try {
-            return await generate(input, signal, (part) => {
-              answer += part;
-            });
+            return await generate(
+              input,
+              signal,
+              (part) => {
+                answer += part;
+              },
+              "edit",
+            );
           } finally {
             cancel.dispose();
           }
@@ -358,6 +347,7 @@ export function registerChat(
   );
   return {
     busy: () => !!active,
+    proposals,
     bind(view: vscode.Webview) {
       web = view;
       ready = false;

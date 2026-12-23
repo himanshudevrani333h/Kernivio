@@ -83,6 +83,8 @@ export function Chat() {
         }}
         className="thread"
         role="log"
+        tabIndex={0}
+        aria-busy={!!state?.busy}
         aria-label="Conversation"
       >
         {!state?.turns.length && (
@@ -127,6 +129,7 @@ export function Chat() {
         {state?.labels.map((label, index) => (
           <button
             className="chip"
+            aria-label={"Remove attachment " + label}
             key={index}
             disabled={disabled}
             onClick={() => post({ type: "detach", index })}
@@ -136,6 +139,7 @@ export function Chat() {
         ))}
         <textarea
           aria-label="Message Kernivio"
+          aria-describedby="kernivio-message-help"
           placeholder="Ask about your code…"
           rows={3}
           value={input}
@@ -199,7 +203,10 @@ export function Chat() {
           )}
         </footer>
       </div>
-      <small>{state?.model || "Local Ollama"} · Shift+Enter for newline</small>
+      <small id="kernivio-message-help">
+        {state?.model || "Local Ollama"} · Enter to send · Shift+Enter for
+        newline
+      </small>
     </div>
   );
 }

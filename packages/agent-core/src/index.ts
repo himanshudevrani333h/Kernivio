@@ -1,6 +1,8 @@
 import { z } from "zod";
 export * from "./tools.js";
 export * from "./loop.js";
+export * from "./mcp.js";
+export * from "./sdk.js";
 
 const mode = z.enum(["ask", "plan", "edit", "agent", "debug"]);
 export type Mode = z.infer<typeof mode>;

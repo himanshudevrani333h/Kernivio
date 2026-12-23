@@ -110,4 +110,8 @@ module.exports = async function checkInline(stats) {
   await sleep(500);
   assert.equal(stats().offered, disabled);
   console.log("Inline language exclusion passed");
+  const route = await vscode.commands.executeCommand("kernivio.routing");
+  assert.equal(route.task, "completion");
+  assert.equal(route.pinned, false);
+  console.log("Inline automatic routing status passed");
 };

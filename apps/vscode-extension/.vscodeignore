@@ -3,6 +3,7 @@
 !dist/ui/status.js
 !package.json
 !README.md
+!mcp-local.mjs
 
 !dist/ui/chat.css
 !dist/search-worker.mjs

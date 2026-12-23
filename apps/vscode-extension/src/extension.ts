@@ -1,9 +1,14 @@
 import { registerChat } from "./chat";
+import { registerReview } from "./review";
+import { registerEdits } from "./edits";
+import { registerWorkflows } from "./workflows";
 import { registerAgent } from "./agent";
+import { registerMcp } from "./mcp";
 import { editorSymbols } from "./symbols";
 import { registerSearch } from "./search";
 import { registerAutocomplete } from "./autocomplete";
 import { registerModels } from "./models";
+import { registerNative } from "./native";
 import { profile, diagnostics } from "@kernivio/hardware-profiler";
 import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
@@ -18,24 +23,49 @@ export function activate(context: vscode.ExtensionContext) {
   };
   const modelsBusy = registerModels(
     context,
-    () => chat.busy() || search.busy() || agent.busy(),
+    () => reviewing() || chat.busy() || search.busy() || agent.busy(),
   );
   const chat = registerChat(
     context,
-    () => modelsBusy() || search.busy() || agent.busy(),
+    () => reviewing() || modelsBusy() || search.busy() || agent.busy(),
   );
   const search = registerSearch(
     context,
-    () => modelsBusy() || chat.busy() || agent.busy(),
+    () => reviewing() || modelsBusy() || chat.busy() || agent.busy(),
   );
   const agent = registerAgent(
     context,
-    () => modelsBusy() || chat.busy() || search.busy(),
+    () => reviewing() || modelsBusy() || chat.busy() || search.busy(),
     search.lookup,
   );
-  const busy = () =>
-    modelsBusy() || chat.busy() || search.busy() || agent.busy();
-  const completionStats = registerAutocomplete(context, busy);
+  const native = registerNative(context, () => busy() || reviewing());
+  const mcp = registerMcp(context, () => busy() || reviewing());
+  const busy = (): boolean =>
+    native.busy() ||
+    mcp.busy() ||
+    modelsBusy() ||
+    chat.busy() ||
+    search.busy() ||
+    agent.busy();
+  const reviewing = (): boolean =>
+    native.busy() || mcp.busy() || lineReview() || editing() || drafting();
+  const lineReview = registerReview(
+    context,
+    () => busy() || editing() || drafting(),
+  );
+  const editing = registerEdits(
+    context,
+    chat.proposals,
+    () => busy() || lineReview() || drafting(),
+  );
+  const drafting = registerWorkflows(
+    context,
+    () => busy() || lineReview() || editing(),
+  );
+  const completionStats = registerAutocomplete(
+    context,
+    () => reviewing() || busy(),
+  );
   let renders = 0;
   let refresh: (() => void) | undefined;
   let lines: string[] = [];
@@ -118,6 +148,13 @@ export function activate(context: vscode.ExtensionContext) {
           lookup: search.lookup,
           openResult: search.openResult,
           agent: agent.test,
+          mcp: mcp.test,
+          native,
+          missingReviewModel: (missing: boolean) =>
+            context.globalState.update(
+              "kernivio.pin",
+              missing ? "missing-test-model" : undefined,
+            ),
         }
       : {}),
   };

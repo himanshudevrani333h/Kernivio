@@ -1,4 +1,5 @@
 import { LocalResponse } from "./response";
+import { routing } from "./routing";
 import * as vscode from "vscode";
 import { profile } from "@kernivio/hardware-profiler";
 import {
@@ -58,7 +59,9 @@ export function registerModels(
             controller.abort(),
           );
           try {
-            return await work((message) => p.report({ message }));
+            return await routing(context).queue.run("setup", signal, () =>
+              work((message) => p.report({ message })),
+            );
           } finally {
             listener.dispose();
           }
@@ -157,7 +160,9 @@ export function registerModels(
             "Delete model",
           );
           if (accepted) {
-            await provider.remove(model, model.digest, signal);
+            await routing(context).queue.run("setup", signal, () =>
+              provider.remove(model, model.digest, signal),
+            );
             if (pin === model.digest)
               await context.globalState.update("kernivio.pin", undefined);
             void vscode.window.showInformationMessage("Deleted " + model.name);
@@ -165,7 +170,9 @@ export function registerModels(
           return;
         }
         if (action === "Unload from memory") {
-          await provider.unload(model, signal);
+          await routing(context).queue.run("setup", signal, () =>
+            provider.unload(model, signal),
+          );
           void vscode.window.showInformationMessage(
             "Unload requested for " + model.name,
           );

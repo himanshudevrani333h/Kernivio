@@ -12,13 +12,14 @@ export class Proposals implements vscode.TextDocumentContentProvider {
     snapshot: ReturnType<typeof target>,
     raw: string,
     truncated: boolean,
+    literal = false,
   ) {
     const { doc, range, version } = snapshot;
     const valid = () => trusted() && !doc.isClosed && doc.version === version;
     if (!valid()) throw new ChatError("Document changed. Generate a new edit.");
     const source = bounded(doc, range);
     const newline = doc.eol === vscode.EndOfLine.CRLF ? "\r\n" : "\n";
-    let code = replacement(raw, truncated).replaceAll("\n", newline);
+    let code = replacement(raw, truncated, literal).replaceAll("\n", newline);
     if (source.endsWith(newline) && !code.endsWith(newline)) code += newline;
     if (source === code) throw new ChatError("The model proposed no changes.");
     if (doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) > 2_000_000)

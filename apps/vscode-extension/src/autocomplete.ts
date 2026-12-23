@@ -6,20 +6,15 @@ import {
   eligible,
   percentiles,
 } from "@kernivio/autocomplete-engine";
-import {
-  Ollama,
-  InferenceError,
-  registry,
-  available,
-  type Infill,
-} from "@kernivio/inference-core";
+import { InferenceError, type Infill } from "@kernivio/inference-core";
+import { routing } from "./routing";
 
 export function registerAutocomplete(
   context: vscode.ExtensionContext,
   busy: () => boolean,
 ) {
   const engine = new Autocomplete();
-  const provider = new Ollama();
+  const provider = routing(context);
   const samples: number[] = [];
   let status = "Waiting for a code edit";
   let offered = 0,
@@ -107,7 +102,7 @@ export function registerAutocomplete(
                     1500,
                     Math.max(50, config.get<number>("delay") ?? 250),
                   ),
-              resolve: async (signal) => {
+              resolve: async (signal, input) => {
                 if (doc.uri.scheme === "file") {
                   const actual = await realpath(doc.fileName);
                   const folder = vscode.workspace.getWorkspaceFolder(doc.uri);
@@ -129,20 +124,11 @@ export function registerAutocomplete(
                   }
                 }
                 if (!current()) throw new InferenceError("Document changed");
-                const state = await provider.inspect(signal);
-                const pin = context.globalState.get<string>("kernivio.pin");
-                const models = registry.filter(
-                  (m) => m.capabilities.fim && available(m, state.installed),
-                );
-                const model = models.find((m) => m.digest === pin) ?? models[0];
-                if (!model)
-                  throw new InferenceError(
-                    "Run Kernivio: Set Up Local AI to install a compatible model.",
-                  );
+                const model = await provider.completionModel(input, signal);
                 return {
                   digest: model.digest,
                   fill: (input: Infill, s: AbortSignal) =>
-                    provider.infill(model, input, s),
+                    provider.infill(input, s, undefined, model.digest),
                 };
               },
             },

@@ -102,6 +102,7 @@ async function candidate(
   name: string,
   directory = false,
   resolveOnly = false,
+  image = false,
 ): Promise<string | undefined> {
   const parts = name.split("/");
   if (
@@ -118,6 +119,7 @@ async function candidate(
         ),
     ) ||
     (!directory &&
+      !image &&
       !/\.(?:[cm]?[jt]sx?|py|go|rs|java|cs|cpp|c|h|rb|md|json|html|css)$/i.test(
         name,
       ))
@@ -162,6 +164,46 @@ async function candidate(
 export async function workspaceFiles(paths: readonly string[]) {
   const roots = await workspaceRoots(paths);
   return (index: number, name: string) => candidate(roots[index], name);
+}
+
+export async function workspacePng(path: string, name: string) {
+  const [root] = await workspaceRoots([path]);
+  if (
+    !/\.png$/i.test(name) ||
+    sensitive.test(name) ||
+    /[\p{Cf}\p{Cc}]/u.test(name)
+  )
+    throw Error("Expected PNG");
+  const file = await candidate(root, name, false, true, true);
+  if (!file) throw Error("Excluded image");
+  const before = await lstat(file);
+  if (
+    !before.isFile() ||
+    before.nlink !== 1 ||
+    before.size > 2097152 ||
+    relative(file, await realpath(file)) !== ""
+  )
+    throw Error("Unsafe image");
+  const handle = await open(file, "r");
+  try {
+    const stat = await handle.stat();
+    if (
+      stat.dev !== before.dev ||
+      stat.ino !== before.ino ||
+      stat.size !== before.size
+    )
+      throw Error("Changed image");
+    const data = Buffer.alloc(stat.size);
+    const { bytesRead } = await handle.read(data, 0, data.length, 0);
+    if (
+      bytesRead !== stat.size ||
+      (await handle.stat()).mtimeMs !== before.mtimeMs
+    )
+      throw Error("Changed image");
+    return data;
+  } finally {
+    await handle.close();
+  }
 }
 
 // A policy-checked name may still be occupied. Callers must enforce exclusive creation.

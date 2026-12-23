@@ -1,0 +1,70 @@
+// Ollama 0.40.25 Windows amd64, CPU subset of lib/ollama.
+// Archive SHA-256 200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1
+export const cpuFiles: Readonly<Record<string, string>> = Object.freeze({
+  CPP_HTTPLIB_LICENSE:
+    "bb546eae5924d8ee842e0e567e6d533c5824bdebccf605f99a5b3429034e6697",
+  "ggml-base.dll":
+    "0e99d3f69071845dc00fd2c8179c4393a37ab016c948868b7e3697c0817fbc93",
+  "ggml-cpu-alderlake.dll":
+    "9b07f3c4abc758c4e2e0e2ef5ba06b2a44766748f9fbb49a2c9ddec795489443",
+  "ggml-cpu-cannonlake.dll":
+    "7a3aeb28e967121c7476d56e05b2d130592a111a1698c3b6a27a875078e1120d",
+  "ggml-cpu-cascadelake.dll":
+    "0a2b6261ad82557914403683416c8b62160f49e8fd46af02bf3dad867e426017",
+  "ggml-cpu-cooperlake.dll":
+    "f2e09123c29477c8bd4e17c01091f5707a8d7033ef4f7972a47f97a12b473d32",
+  "ggml-cpu-haswell.dll":
+    "4c4f7c4e8e297f49d59b84b67b8bd5a420c082af037de3df13a1def3c312dca4",
+  "ggml-cpu-icelake.dll":
+    "0caa5c638dc988073514491297f7fc9cb0de7fdf057a6f72417506e916bc8846",
+  "ggml-cpu-ivybridge.dll":
+    "0474cb85546a6cdedf451940c34d10bd53c2e88f1e1add7f4f830b0d49e20550",
+  "ggml-cpu-piledriver.dll":
+    "581b6385927f85b717102fabf882249be2d9942d7448ac370e46abfa7510696c",
+  "ggml-cpu-sandybridge.dll":
+    "693fae0dd2c2ca0b08031d771abe364d2eef44afc897ef6f6593f67df97a449b",
+  "ggml-cpu-sapphirerapids.dll":
+    "8d5e8f1a97124ddeabbf1c82caf2e44e2daac4134ef68a7281f8f2426886283a",
+  "ggml-cpu-skylakex.dll":
+    "0667b58c292f6be25fc1109df33ebd7e34229dabded33d47593edca90bd0fd4a",
+  "ggml-cpu-sse42.dll":
+    "d17f8404bb8e09436bd7238c582610749549a253635a21195c38b89995a0ef07",
+  "ggml-cpu-x64.dll":
+    "1d4e5b17d5ab52b1d387bb585ee2c373a49e5ee7e3811a5271ddfa1dcc2c8def",
+  "ggml-cpu-zen4.dll":
+    "80d4daff2c30cad559b71ead9ca74bdc224ee6363850f6b3bf359e3ec45d6872",
+  "ggml.dll":
+    "e5c5a8dbadfd9a811794b1505c888a454789d2a29724659dc2afced63fb6da0e",
+  GO_LICENSE:
+    "4285a95875d7a3ae3790910d59ee88f82339d0ba37b1cbadde4124113bd04308",
+  "libc++.dll":
+    "4530eec74948bd7bf9258c439ddd70c96087ebb30fbfdf68516936ff0a076025",
+  "libllama-common.dll":
+    "50eb320adfc3316be84cb51b546e68afe8d5bdcdec8d3548bccf62704210389a",
+  "libllama-quantize-impl.dll":
+    "df9dece65600def8f2dfe6c2196d930c062d67321df296346b8b440eb80898b3",
+  "libllama-server-impl.dll":
+    "88c41139c573444bd2086b65c366383684c0d082fac9e0a00704e9c626f1d8c1",
+  "libllama.dll":
+    "8f80c8718d043a112e12764414fb029e28d07d851f153950bff930e780f393f6",
+  "libmtmd.dll":
+    "d138051255abe0f02cac0af227b3b11ddef912a84a1a118d918a374269b8782d",
+  "libomp.dll":
+    "101f31a5301bab0c3a33ad345ed23d48e86f2991b2ada919d327bd260946952a",
+  "libunwind.dll":
+    "8488ad8f77ef70f7265028583efc963bd00ac7a4b340fa0307ad28a0b0665aa0",
+  "libwinpthread-1.dll":
+    "ea98bd71ab61b75938c9bf58a897236b225b5171747f144c4160c3a2b53cdc46",
+  "llama-quantize.exe":
+    "633dd6163b3f89d84654b9400f2cd33620e2a05b45b236c9e4aa67ec7433a44a",
+  "llama-server.exe":
+    "48a6e366bf5fa2012d947ca42cf7827378032b7066b34dcbf766353315597b93",
+  LLAMA_CPP_LICENSE:
+    "bcd8ec749126d45cb06737d0690295d73df4b6e7e194205bcf91190368f27285",
+  LLAMA_CPP_VENDORS_LICENSE:
+    "fb3bf482dbe983d37b0bcbd8b62aafbafdb2899b9a6193f34b59b83441ecd7ee",
+});
+export const gguf = Object.freeze({
+  bytes: 397808000,
+  digest: "20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0",
+});

@@ -5,6 +5,7 @@ import { workspaceFiles } from "@kernivio/codebase-indexer";
 import { sensitive } from "@kernivio/autocomplete-engine";
 import { editorSymbols } from "./symbols";
 import { trusted, checkFile } from "./context";
+import { routing } from "./routing";
 
 type Mode = "keywords" | "symbols" | "hybrid";
 export interface SearchRequest {
@@ -38,6 +39,17 @@ export function registerSearch(
     expire();
   }
   async function lookup(
+    mode: Mode,
+    query: string,
+    signal: AbortSignal,
+    selectedRoot?: number,
+  ) {
+    const execute = () => runLookup(mode, query, signal, selectedRoot);
+    return mode === "hybrid"
+      ? routing(context).queue.run("embedding", signal, execute)
+      : execute();
+  }
+  async function runLookup(
     mode: Mode,
     query: string,
     signal: AbortSignal,

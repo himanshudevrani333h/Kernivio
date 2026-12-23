@@ -4,6 +4,19 @@ exports.run = async () => {
   const start = Date.now();
   const ext = vscode.extensions.getExtension("kernivio-dev.kernivio-extension");
   assert.ok(ext);
+  if (
+    process.env.KERNIVIO_NATIVE_SMOKE === "1" &&
+    process.env.KERNIVIO_NATIVE_ONLY === "1"
+  ) {
+    // Command Palette use in an empty window needs no sidebar renderer.
+    const api = await ext.activate();
+    assert.ok(vscode.workspace.isTrusted);
+    assert.ok(
+      (await vscode.commands.getCommands()).includes("kernivio.native"),
+    );
+    await require("./native-host.cjs")(api.native);
+    return;
+  }
   await vscode.commands.executeCommand("kernivio.status.focus");
   for (let i = 0; i < 100; i++) {
     if (ext.isActive && ext.exports.renderCount() > 0) {
@@ -29,6 +42,16 @@ exports.run = async () => {
           " ms; GPU count: " +
           (data.gpus?.length ?? "unknown"),
       );
+      if (process.env.KERNIVIO_ROUTING_SMOKE === "1")
+        await require("./routing-host.cjs")();
+      if (process.env.KERNIVIO_NATIVE_SMOKE === "1")
+        await require("./native-host.cjs")(ext.exports.native);
+      if (process.env.KERNIVIO_MCP_SMOKE === "1")
+        await require("./mcp-host.cjs")(ext.exports.mcp);
+      if (process.env.KERNIVIO_WORKFLOW_SMOKE)
+        await require("./workflow-host.cjs")(ext.exports.agent);
+      if (["1", "offline"].includes(process.env.KERNIVIO_REVIEW_SMOKE))
+        await require("./review-host.cjs")(ext.exports.missingReviewModel);
       if (process.env.KERNIVIO_AGENT_SMOKE === "1")
         await require("./agent-host.cjs")(ext.exports.agent);
       if (process.env.KERNIVIO_SYMBOL_SMOKE === "1")

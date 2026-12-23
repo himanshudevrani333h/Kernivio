@@ -1,0 +1,6 @@
+[req]
+distinguished_name=dn
+x509_extensions=ext
+[dn]
+[ext]
+subjectAltName=IP:127.0.0.1
