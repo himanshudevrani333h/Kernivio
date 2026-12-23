@@ -79,4 +79,6 @@ jobs:
       - run: pnpm test
       - run: pnpm smoke:hardware
       - run: pnpm package
+      - name: Check keyboard navigation and accessible names
+        run: node scripts/accessibility.mjs "$(command -v google-chrome)"
       - run: xvfb-run -a pnpm smoke

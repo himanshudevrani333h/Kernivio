@@ -1,4 +1,4 @@
-import { runTests } from "@vscode/test-electron";
+import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
 import {
   mkdtempSync,
   mkdirSync,
@@ -6,7 +6,7 @@ import {
   writeFileSync,
   rmSync,
 } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 mkdirSync(".smoke", { recursive: true });
@@ -137,8 +137,20 @@ try {
       ".smoke/ollama02/models/blobs/sha256-20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0",
     );
   }
+  let vscodeExecutablePath = process.env.VSCODE_EXECUTABLE_PATH;
+  if (process.platform === "darwin" && !vscodeExecutablePath) {
+    // test-electron 2.x still returns Contents/MacOS/Electron on recent Code
+    // builds. Only consider the stable binary alongside the expected path.
+    const legacy = await downloadAndUnzipVSCode("stable");
+    const current = resolve(dirname(legacy), "Code");
+    vscodeExecutablePath = existsSync(legacy) ? legacy : current;
+    if (!existsSync(vscodeExecutablePath))
+      throw Error("Missing macOS VS Code executable in the downloaded app");
+    if (process.env.GITHUB_ACTIONS && vscodeExecutablePath === current)
+      console.log("::notice::Selected Contents/MacOS/Code");
+  }
   await runTests({
-    vscodeExecutablePath: process.env.VSCODE_EXECUTABLE_PATH,
+    vscodeExecutablePath,
     extensionDevelopmentPath,
     extensionTestsPath: resolve("tests/host.cjs"),
     launchArgs: [

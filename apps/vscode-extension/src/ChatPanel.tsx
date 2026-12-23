@@ -1,5 +1,5 @@
 import { Markdown } from "./Markdown";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { action, view, type View, attachmentKind } from "@kernivio/chat-engine";
 import type { z } from "zod";
 declare function acquireVsCodeApi(): {
@@ -13,6 +13,11 @@ export function Chat() {
   const [state, set] = useState<View>();
   const [input, change] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLDivElement>(null);
+  const message = useRef<HTMLTextAreaElement>(null);
+  const primary = useRef<HTMLButtonElement>(null);
+  const busy = useRef(false);
+  const restoreFocus = useRef(false);
   const stick = useRef(true);
   const sent = useRef(false);
   const drafts = useRef(new Map<string, string>());
@@ -38,12 +43,26 @@ export function Chat() {
         if (next.busy) write("");
         sent.current = false;
       }
+      // A disabled or removed control loses focus before layout effects run.
+      // Leave readers who moved to the transcript or elsewhere undisturbed.
+      if (busy.current !== next.busy) {
+        restoreFocus.current = !!composer.current?.contains(
+          document.activeElement,
+        );
+        busy.current = next.busy;
+      }
       set(next);
     }
     window.addEventListener("message", receive);
     post({ type: "ready" });
     return () => window.removeEventListener("message", receive);
   }, []);
+  useLayoutEffect(() => {
+    if (restoreFocus.current) {
+      restoreFocus.current = false;
+      (state?.busy ? primary : message).current?.focus();
+    }
+  }, [state]);
   useEffect(() => {
     if (stick.current) bottom.current?.scrollIntoView({ block: "nearest" });
   }, [state?.turns.length, state?.turns.at(-1)?.answer]);
@@ -125,19 +144,23 @@ export function Chat() {
         <div ref={bottom} />
       </div>
       {state?.notice && <p role="status">{state.notice}</p>}
-      <div className="composer">
+      <div className="composer" ref={composer}>
         {state?.labels.map((label, index) => (
           <button
             className="chip"
             aria-label={"Remove attachment " + label}
             key={index}
             disabled={disabled}
-            onClick={() => post({ type: "detach", index })}
+            onClick={() => {
+              message.current?.focus();
+              post({ type: "detach", index });
+            }}
           >
             {label} ×
           </button>
         ))}
         <textarea
+          ref={message}
           aria-label="Message Kernivio"
           aria-describedby="kernivio-message-help"
           placeholder="Ask about your code…"
@@ -189,7 +212,11 @@ export function Chat() {
             </button>
           )}
           {state?.busy ? (
-            <button className="primary" onClick={() => post({ type: "stop" })}>
+            <button
+              ref={primary}
+              className="primary"
+              onClick={() => post({ type: "stop" })}
+            >
               Stop
             </button>
           ) : (
