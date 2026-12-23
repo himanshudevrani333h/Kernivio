@@ -1,5 +1,6 @@
 {
   "name": "@kernivio/foundation",
+  "license": "MIT",
   "private": true,
   "version": "0.0.1",
   "main": "dist/index.js",

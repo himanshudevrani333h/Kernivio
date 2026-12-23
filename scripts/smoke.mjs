@@ -18,6 +18,7 @@ else execFileSync("unzip", ["-q", vsix, "-d", temp]);
 const extensionDevelopmentPath = resolve(temp, "extension");
 for (const file of [
   "package.json",
+  "LICENSE.txt",
   "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",
@@ -25,6 +26,7 @@ for (const file of [
   "dist/tree-sitter.wasm",
   "dist/tree-sitter-typescript.wasm",
   "dist/parser-notices.txt",
+  "dist/third-party-notices.txt",
   "dist/ui/status.js",
   "dist/ui/chat.css",
 ]) {

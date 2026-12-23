@@ -75,6 +75,18 @@ exports.run = async () => {
               "4ff64a7f502a08b7616edb8ca0a79eb1853fc363d842b7df4b46915d11a3fb09",
           ),
         );
+        if (process.env.KERNIVIO_INSTALL_CHECK) {
+          // Wait for cold start headroom in the new editor. Do not override
+          // the production admission check or select any download prompts.
+          const { freemem } = require("node:os");
+          const deadline = Date.now() + 60000;
+          while (freemem() < 1248 * 1048576 && Date.now() < deadline)
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+          console.log(
+            "Installed host free MiB",
+            Math.floor(freemem() / 1048576),
+          );
+        }
         let updates = 0;
         const listener = vscode.workspace.onDidChangeTextDocument((e) => {
           if (

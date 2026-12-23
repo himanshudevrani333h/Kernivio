@@ -1,9 +1,10 @@
 {
   "name": "kernivio-extension",
   "displayName": "Kernivio",
-  "description": "Local workspace status for Kernivio development.",
+  "description": "Local chat, inline suggestions, workspace search and reviewed coding actions for VS Code.",
   "publisher": "kernivio-dev",
-  "version": "0.0.1",
+  "version": "0.0.4",
+  "license": "MIT",
   "private": true,
   "engines": {
     "vscode": "^1.100.0"
@@ -279,9 +280,9 @@
     }
   },
   "scripts": {
-    "build": "tsc --noEmit && vite build && esbuild src/extension.ts --bundle --platform=node --target=node20 --external:vscode --outfile=dist/extension.js && node build-search.mjs",
+    "build": "tsc --noEmit && node build-extension.mjs",
     "typecheck": "tsc --noEmit",
-    "vsix": "vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../kernivio-dev.vsix"
+    "vsix": "node ../../scripts/package-vsix.mjs"
   },
   "dependencies": {
     "@kernivio/agent-core": "workspace:*",

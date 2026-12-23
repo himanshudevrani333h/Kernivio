@@ -13,6 +13,67 @@ code --new-window
 
 Open a trusted test folder. Use the Command Palette to run **Kernivio: Inspect Hardware**. For AI features, start Ollama and run **Kernivio: Set Up Local AI**, then **Kernivio: Open Local Chat**. The VSIX excludes the runtime and model weights.
 
+## Native chat on Windows, macOS and Linux
+
+Run **Kernivio: Chat with a Native Runtime** in a trusted local VS Code window. This command is separate from the Ollama sidebar. It accepts one short message, has no workspace attachments or tools and opens a read-only reply.
+
+The compatible HTTPS client supports x64 and ARM64 on all three systems. Managed llama.cpp requires Windows x64. The MLX-LM profile requires Apple Silicon. Native chat is unavailable in WSL, remote sessions and untrusted workspaces. Cancel is the default at the approval prompt.
+
+For **llama.cpp CPU**, use Windows x64 and the reviewed CPU files from the [Ollama 0.40.25 Windows amd64 release](https://github.com/ollama/ollama/releases/tag/v0.40.25). Select the server and the Qwen2.5-Coder 0.5B Q4_K_M GGUF in the file dialogs. The approved request checks every executable, DLL and weight against the built-in hashes, starts a private loopback server and closes it after one response. Allow roughly 1.1 GiB of free RAM after VS Code starts. A missing or changed file stops the launch. Keep the package in a trusted local directory outside shared or untrusted workspaces.
+
+For a local development package run `pnpm build`, then `node scripts/package-native.mjs <cpu-folder> <gguf-file>`. Supply the flat files directly under `lib/ollama` from the verified Windows archive, excluding subfolders. The script checks the installed files and creates `.smoke/kernivio-cpu-win32-x64.zip` with notices. Extract it to an empty local directory and select its `llama-server.exe`. Keep the model separately. The expected GGUF SHA-256 is `20693aeb02c63304e263a72453b6ab89e1c700a87c6948cac523ac1e6f7cade0`. The extension never downloads or installs these files.
+
+**Compatible HTTPS** requires a trusted, offline service at `https://127.0.0.1`, a port from 1024 to 65535, a preloaded model alias, the exact public PEM certificate valid for that IP and a local bearer token. The endpoint must reject unauthorized chat requests and list the alias at `/v1/models`. Only `/v1/chat/completions` is used for inference. **MLX-LM** is an experimental Apple Silicon profile for an authenticated local gateway exposing the preloaded model as `default_model`. Raw unauthenticated servers are unsupported. Check the certificate fingerprint before sending. Never use a cloud credential. Kernivio cannot determine whether a user-managed service forwards or stores prompts.
+
+## Adaptive local inference
+
+Run **Kernivio: Show Local Routing Status** to see the last coding route, context limit, estimated memory, recent timing and queue depth. A pin set through **Kernivio: Set Up Local AI** restricts coding requests to that verified revision. Clear the pin to allow automatic selection. The router considers the task, free RAM, loaded models and local timings. It never installs a model or switches to a cloud provider.
+
+**Kernivio: Plan, Draft and Review Locally** runs three requests in order on a short task you enter. The draft goes to a read-only document. No file is attached, edited or executed. Each stage can choose a different installed model. Check the generated solution and review before using them.
+
+For a repeatable comparison, use an idle isolated Ollama test service with the verified Qwen2.5-Coder 0.5B model installed. Run `pnpm run smoke:routing`. The script compares four synthetic coding requests with a fixed 2,048-token baseline and unloads test models between runs. It prints timing, result checks and Ollama residency without printing model output. With the optional verified 1.5B revision installed, `node scripts/routing.mjs larger` requests a separate pinned run subject to the same memory limits.
+
+## Explore local MCP
+
+Open a trusted local folder. Run **Kernivio: Explore Local MCP Server** in the Command Palette. This command uses the bundled offline example and a standalone Node runtime with network permission controls. Tested with Node 26 at `C:\Program Files\nodejs\node.exe` on Windows. Other systems use `/usr/bin/node`. Ollama is optional for this workflow.
+
+1. Check the executable, server digest, arguments and working directory. Choose **Launch once** to discover the catalog.
+2. Pick **Tool · wordCount**, **Resource · Offline guide** or **Prompt · explain**. Use sample text without credentials.
+3. Review the complete request. Choose **Send once** to view the untrusted text result, or reject it. The server closes after one operation. Esc cancels a picker.
+
+No workspace content is attached automatically. Results stay in a read-only editor. Server registration from workspace files, network transports and automatic model calls are disabled. The Node permission system cannot guarantee isolation of arbitrary code.
+
+### Local TypeScript SDK
+
+Run `pnpm run smoke:sdk` on Node 26 after installing dependencies. This builds the core, strictly typechecks [the example](examples/sdk.mts) and runs it on a synthetic file list. See the [SDK guide](examples/README.md) for provider, tool, agent and MCP contracts.
+
+## Review a line
+
+Place the cursor on a code line in a trusted local editor. Run **Kernivio: Review Current Line** from the Command Palette. Only that line (up to 1,000 UTF-8 bytes) goes to the local chat model. Read the AI suggestion in VS Code's native comment thread. Check it against the surrounding code yourself.
+
+**Kernivio: Go to Next Review Comment** cycles through comments in creation order. **Kernivio: Clear Review Comments** removes all comments and cancels pending review. Editing or closing a document removes its comments. This feature keeps up to 50 comments in memory and never applies edits.
+
+## More local workflows
+
+Use the Command Palette in a trusted local window. Commands below begin with **Kernivio**.
+
+| Command                                             | What to expect                                                                                                                                   |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Suggest Next Edit                                   | Replace one identifier, then run this command to visit the next occurrence and preview the same change. Run it again after applying to continue. |
+| Resolve Current Merge Conflict                      | Place the cursor between standard Git conflict markers, choose current, incoming or both, then review the diff.                                  |
+| Review Staged Changes                               | Compare HEAD and the index, including staged additions.                                                                                          |
+| Review Unstaged Changes                             | Compare the index with saved tracked files.                                                                                                      |
+| Draft Commit Message                                | Draft text from staged changes.                                                                                                                  |
+| Summarize Local Branch / Draft Pull Request Locally | Enter an existing local base branch. Compare the common ancestor with HEAD.                                                                      |
+| Agent Profiles                                      | Create a named mode, custom instructions and reusable prompt. Select it to review and edit the task before starting.                             |
+| Describe Local PNG                                  | Enter a workspace-relative PNG path and approve this image for local analysis.                                                                   |
+
+Next edits match identifier text, including in comments or strings. They can match unrelated names. Review each diff. The command supports documents up to 128,000 characters and ASCII identifier replacements. Conflict previews support nonempty two-sided resolutions up to 1,200 characters. Neither command saves, stages or commits.
+
+Git drafts are read-only. Select a repository root and save your files first. The commands use short eligible excerpts (about 1,200 bytes), skip untracked files and do not contact GitHub. Inspect the excerpt below each draft for omitted context. Profiles live in VS Code SecretStorage for the current extension profile and can be reused across folders. Never include credentials.
+
+Image descriptions require an already installed [Moondream](https://ollama.com/library/moondream) revision with a manifest digest beginning 55fc3abd3867 (about 1.74 GB). Kernivio checks the full digest and never downloads it automatically. Use a non-interlaced 8-bit RGB or RGBA PNG up to 2 MiB and 2048 × 2048. Check for visible secrets before approving. Descriptions may misread text or invent details.
+
 ## Local agent
 
 Open a trusted local folder with a pinned Ollama model selected. Run **Kernivio: Start Agent Session** and choose a root, mode and short task. Ask and Plan are read-only. Edit can propose file changes. Debug can request commands and tests. Agent can do both. Review every proposed change or command in full. Reject unexpected requests or cancel progress to stop.
@@ -37,7 +98,17 @@ pnpm smoke
 
 Packaging rebuilds and writes kernivio-dev.vsix. The smoke runner extracts that archive with tar on Windows or unzip elsewhere, then opens a disposable VS Code profile. Set VSCODE_EXECUTABLE_PATH to an installed Code executable to avoid downloading VS Code; Linux CI uses Xvfb. For manual inspection open Explorer > Kernivio. Toggle the application setting kernivio.logging to see trust-only events in Output > Kernivio.
 
-The [foundation](packages/foundation/src/index.ts) has no editor dependency. License and release publisher are undecided. This package is for local development only.
+### Check the development package
+
+Save a verified copy of your previous development VSIX and record its SHA-256 before rebuilding. Run `pnpm run check:vsix` to compare an uncached build with a second build from a temporary source copy. The second install uses only the frozen lockfile and the existing pnpm store. Both packages must pass the file and identity checks and have identical SHA-256 digests.
+
+To exercise installation on Windows, set `VSCODE_EXECUTABLE_PATH` to the absolute path of Code.exe. Run `pnpm run smoke:install <previous.vsix> <trusted-sha256>` with an earlier build of the same development extension. This creates an isolated profile under `.smoke/`, installs the current package, rolls back and upgrades again. Each stage launches a new editor window and checks the installed extension. The default test needs no model. Set `KERNIVIO_LOCAL_SMOKE=1` only for a real streaming test with the verified Qwen2.5-Coder 0.5B model already installed in local Ollama. The script never installs models.
+
+The [foundation](packages/foundation/src/index.ts) has no editor dependency. Kernivio's own code uses the [MIT license](LICENSE). The development package includes a copy and separate notices for bundled components. Model licenses are independent. The release publisher is undecided.
+
+### Privacy and security
+
+Read the [extension's privacy and reporting guidance](apps/vscode-extension/README.md) before using it on private work. Use GitHub's **Report a vulnerability** option on the [security page](https://github.com/himanshudevrani333h/Kernivio/security) when available. If it is missing, wait for a verified private channel. Keep sensitive details out of public issues.
 
 ## Hardware diagnostics
 

@@ -1,5 +1,34 @@
-# Kernivio development build
+# Kernivio
 
-Explorer > Kernivio shows trust and logging status. In trusted workspaces run Kernivio: Inspect Hardware for a host snapshot. Run Kernivio: Set Up Local AI in a trusted local window for guided Ollama setup, consent-based model installation and a streaming prompt test. Not for distribution.
+This development build is for local testing. It includes chat, inline suggestions, workspace search and reviewed coding actions. No account or API key is required. The package excludes runtimes and model weights.
 
-With a verified local model running, type in a trusted local code editor for native inline suggestions. Use Kernivio: Autocomplete Status to check latency. Disable the feature or exclude language IDs in the Kernivio autocomplete settings.
+## First session
+
+1. Open a trusted local test folder. In the Command Palette, run **Kernivio: Inspect Hardware**. You can try **Kernivio: Search Workspace** in Keywords mode without installing a model.
+2. Start Ollama on 127.0.0.1:11434 and run **Kernivio: Set Up Local AI**. Select an eligible coding model. Review the size and license before approving a download. Existing verified models can be reused offline.
+3. Choose **Use model** if prompted and then **Stream test response**. The result opens in a read-only editor. Open **Kernivio: Open Local Chat** to start a conversation.
+4. Type inside a function and press Tab to accept an inline suggestion. To turn suggestions off, disable **Kernivio › Autocomplete: Enabled** in Settings.
+
+If a model is unavailable, check that Ollama is running locally, close memory-intensive applications and retry setup. Small models can give incorrect answers. Review generated code and run your tests.
+
+## Privacy and local data
+
+Kernivio has no cloud inference fallback or usage telemetry. It connects to local Ollama at 127.0.0.1:11434. An approved model installation needs network access to check the registry and download the model. Existing matching models can run offline. Only connect to local services you trust. They can retain or forward data independently. VS Code, other extensions and processes you start have their own network and storage behavior.
+
+- Autocomplete can send nearby editor text while you type. Disable it before editing sensitive files. Secret filters can miss credentials.
+- Local chat can include selections, files, diagnostics and terminal text you paste. VS Code SecretStorage holds up to 10 conversations per workspace, with up to 20 turns each. Replies can quote attachments. Use **Delete** to remove a conversation. This does not erase a runtime's own logs.
+- Agent profiles use SecretStorage across folders in the same editor profile. Model preferences and measured timings use extension state. Logging is off by default. Enabling it writes lifecycle and trust information to the Kernivio output channel.
+- Hybrid search asks before sending a query and file samples to local Ollama. Review and Git commands can send code excerpts. Check visible text before approving an image. Native chat sends only the message you enter for that request.
+- Review agent actions and local MCP requests. Approved edits and commands may change files immediately. Back up your work first. A command can have effects outside the undo history.
+
+## Models and third-party notices
+
+The optional Ollama profiles use [Qwen2.5-Coder 0.5B](https://ollama.com/library/qwen2.5-coder:0.5b) or [1.5B](https://ollama.com/library/qwen2.5-coder:1.5b) for coding, [all-minilm:22m](https://ollama.com/library/all-minilm:22m) for embeddings and [Moondream](https://ollama.com/library/moondream:latest) for images. The reviewed revisions include Apache-2.0 license layers. Review the model terms before installation. Model files and native inference runtimes are separate downloads.
+
+In the installed extension folder, see `dist/third-party-notices.txt` for bundled JavaScript libraries and `dist/parser-notices.txt` for the parser. Those notices apply to the named components.
+
+## Report a security problem
+
+Check the [repository security page](https://github.com/himanshudevrani333h/Kernivio/security). When **Report a vulnerability** is available, use it to send a private report. If the button is missing, wait for a verified private channel. Do not put security details in a public issue. Include the extension and editor versions, platform, expected behavior and a minimal example made with synthetic data. Leave out credentials, personal information, private source, chat history and raw logs.
+
+Kernivio’s own code is licensed under MIT. See `LICENSE.txt` in the installed extension. This build uses a development publisher identity. Name clearance and public release review are pending.

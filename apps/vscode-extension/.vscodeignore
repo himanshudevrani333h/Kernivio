@@ -3,6 +3,7 @@
 !dist/ui/status.js
 !package.json
 !README.md
+!LICENSE.txt
 !mcp-local.mjs
 
 !dist/ui/chat.css
@@ -11,3 +12,4 @@
 !dist/tree-sitter.wasm
 !dist/tree-sitter-typescript.wasm
 !dist/parser-notices.txt
+!dist/third-party-notices.txt

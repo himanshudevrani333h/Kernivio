@@ -1,5 +1,6 @@
 {
   "name": "kernivio",
+  "license": "MIT",
   "private": true,
   "packageManager": "pnpm@10.33.0",
   "scripts": {
@@ -9,6 +10,9 @@
     "typecheck": "turbo run typecheck",
     "test": "vitest run",
     "package": "pnpm build && pnpm --filter kernivio-extension run vsix",
+    "check:vsix": "node scripts/check-vsix.mjs",
+    "check:models": "pnpm --filter @kernivio/inference-core build && node scripts/audit-models.mjs",
+    "smoke:install": "node scripts/install-smoke.mjs",
     "smoke": "node scripts/smoke.mjs",
     "smoke:native": "pnpm --filter @kernivio/inference-core build && node scripts/native.mjs",
     "package:native": "pnpm --filter @kernivio/inference-core build && node scripts/package-native.mjs",
