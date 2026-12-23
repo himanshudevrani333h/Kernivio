@@ -1,15 +1,23 @@
 # Kernivio
 
-This development build is for local testing. It includes chat, inline suggestions, workspace search and reviewed coding actions. No account or API key is required. The package excludes runtimes and model weights.
+Kernivio brings local AI chat, inline suggestions and code review to VS Code. It works without a Kernivio account or API key. You can search saved files before you download a model.
+
+**Development preview** · Install the local VSIX in VS Code 1.100 or later using **Extensions: Install from VSIX...**. See the [build and installation guide](https://github.com/himanshudevrani333h/Kernivio#try-the-extension) to make your own package. Runtimes and model weights are separate.
 
 ## First session
 
 1. Open a trusted local test folder. In the Command Palette, run **Kernivio: Inspect Hardware**. You can try **Kernivio: Search Workspace** in Keywords mode without installing a model.
-2. Start Ollama on 127.0.0.1:11434 and run **Kernivio: Set Up Local AI**. Select an eligible coding model. Review the size and license before approving a download. Existing verified models can be reused offline.
+2. For chat and suggestions, start [Ollama](https://ollama.com/download) on 127.0.0.1:11434 and run **Kernivio: Set Up Local AI**. Select an eligible coding model. Review the size and license before approving a download. Existing verified models can be reused offline.
 3. Choose **Use model** if prompted and then **Stream test response**. The result opens in a read-only editor. Open **Kernivio: Open Local Chat** to start a conversation.
 4. Type inside a function and press Tab to accept an inline suggestion. To turn suggestions off, disable **Kernivio › Autocomplete: Enabled** in Settings.
 
 If a model is unavailable, check that Ollama is running locally, close memory-intensive applications and retry setup. Small models can give incorrect answers. Review generated code and run your tests.
+
+## Try it in your editor
+
+- **Understand code.** Select a function, right-click and choose **Kernivio: Explain Selection**. Follow up in the Kernivio view in Explorer.
+- **Review a proposed edit.** Select a short block and choose **Kernivio: Refactor Selection**. Inspect the diff, then apply the change or press Escape to leave the selection alone.
+- **Check your work.** Run **Kernivio: Review Staged Changes** to get feedback on excerpts from your staged files. You control what gets committed.
 
 ## Privacy and local data
 
@@ -27,8 +35,12 @@ The optional Ollama profiles use [Qwen2.5-Coder 0.5B](https://ollama.com/library
 
 In the installed extension folder, see `dist/third-party-notices.txt` for bundled JavaScript libraries and `dist/parser-notices.txt` for the parser. Those notices apply to the named components.
 
-## Report a security problem
+## Help and feedback
+
+The [project guide](https://github.com/himanshudevrani333h/Kernivio#readme) covers model setup, supported runtimes and command limitations. For ordinary bugs, [open an issue](https://github.com/himanshudevrani333h/Kernivio/issues) with your extension version, VS Code version and steps using sample data.
+
+### Report a security problem
 
 Check the [repository security page](https://github.com/himanshudevrani333h/Kernivio/security). When **Report a vulnerability** is available, use it to send a private report. If the button is missing, wait for a verified private channel. Do not put security details in a public issue. Include the extension and editor versions, platform, expected behavior and a minimal example made with synthetic data. Leave out credentials, personal information, private source, chat history and raw logs.
 
-Kernivio’s own code is licensed under MIT. See `LICENSE.txt` in the installed extension. This build uses a development publisher identity. Name clearance and public release review are pending.
+Kernivio’s own code uses the [MIT license](https://github.com/himanshudevrani333h/Kernivio/blob/master/LICENSE). See `LICENSE.txt` in the installed extension. This build uses a development publisher identity. Name clearance and public release review are pending.

@@ -19,6 +19,7 @@ const extensionDevelopmentPath = resolve(temp, "extension");
 for (const file of [
   "package.json",
   "LICENSE.txt",
+  "media/kernivio.png",
   "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",

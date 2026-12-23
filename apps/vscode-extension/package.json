@@ -1,11 +1,37 @@
 {
   "name": "kernivio-extension",
   "displayName": "Kernivio",
-  "description": "Local chat, inline suggestions, workspace search and reviewed coding actions for VS Code.",
+  "description": "Chat with local models, get inline code suggestions, search your workspace and review edits before applying them.",
   "publisher": "kernivio-dev",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "license": "MIT",
   "private": true,
+  "preview": true,
+  "icon": "media/kernivio.png",
+  "galleryBanner": {
+    "color": "#010131",
+    "theme": "dark"
+  },
+  "categories": [
+    "Machine Learning",
+    "Programming Languages"
+  ],
+  "keywords": [
+    "local AI",
+    "Ollama",
+    "autocomplete",
+    "chat",
+    "code search",
+    "code review"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/himanshudevrani333h/Kernivio.git"
+  },
+  "homepage": "https://github.com/himanshudevrani333h/Kernivio#readme",
+  "bugs": {
+    "url": "https://github.com/himanshudevrani333h/Kernivio/issues"
+  },
   "engines": {
     "vscode": "^1.100.0"
   },

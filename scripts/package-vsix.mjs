@@ -18,7 +18,6 @@ await createVSIX({
   cwd: app,
   packagePath: candidate,
   dependencies: false,
-  allowMissingRepository: true,
 });
 const result = await inspectVsix(candidate);
 console.log(

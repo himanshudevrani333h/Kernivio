@@ -1,3 +1,5 @@
+<img src="apps/vscode-extension/media/kernivio.png" width="80" height="80" alt="" />
+
 # Kernivio
 
 Kernivio is a local-first coding assistant for VS Code. This development build supports local chat, inline completions, workspace search and reviewed agent actions.
@@ -12,6 +14,19 @@ code --new-window
 ```
 
 Open a trusted test folder. Use the Command Palette to run **Kernivio: Inspect Hardware**. For AI features, start Ollama and run **Kernivio: Set Up Local AI**, then **Kernivio: Open Local Chat**. The VSIX excludes the runtime and model weights.
+
+<details>
+<summary>See the sidebar and edit review in VS Code</summary>
+
+Expand **Kernivio** in Explorer to open a conversation, attach context or check local hardware.
+
+![Kernivio's chat panel beside a sample TypeScript file](apps/vscode-extension/media/sidebar.png)
+
+After renaming an identifier, run **Kernivio: Suggest Next Edit** to preview the next occurrence. Here the proposed change updates `duration` to `minutes`. Press Escape to reject it.
+
+![Side-by-side diff with Reject edit selected and Apply selection edit available](apps/vscode-extension/media/review.png)
+
+</details>
 
 ## Native chat on Windows, macOS and Linux
 

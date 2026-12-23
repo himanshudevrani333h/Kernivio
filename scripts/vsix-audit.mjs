@@ -20,10 +20,16 @@ const requireApp = createRequire(join(app, "package.json"));
 // to the filesystem before checking the complete file list and identities.
 const vsce = createRequire(requireApp.resolve("@vscode/vsce"));
 const { fromBuffer } = vsce("yauzl");
+const icon = "media/kernivio.png";
+const iconEntry = "extension/" + icon;
+// Reviewed 256 x 256 PNG. Recheck the artwork when changing this digest.
+const iconSha =
+  "21e3bcb4b7c81d6285bfae5fca10cd9ae17f1d61b603844aff4f4200751c57ad";
 const files = [
   "package.json",
   "readme.md",
   "LICENSE.txt",
+  icon,
   "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",
@@ -107,12 +113,30 @@ export async function inspectVsix(path, previousSha) {
   // Accept that layout only as a separately hash-verified rollback input.
   const legacy = previous && ["0.0.1", "0.0.2"].includes(pkg.version);
   const beforeMit = legacy || (previous && pkg.version === "0.0.3");
+  const beforeIcon = beforeMit || (previous && pkg.version === "0.0.4");
   for (const file of allowed) {
     if (legacy && file === "extension/dist/third-party-notices.txt") continue;
     if (beforeMit && file === "extension/LICENSE.txt") continue;
+    if (beforeIcon && file === iconEntry) continue;
     if (!entries.has(file)) throw Error("Missing required VSIX entry");
   }
   const xml = entries.get("extension.vsixmanifest").toString();
+  if (beforeIcon) {
+    if (
+      entries.has(iconEntry) ||
+      pkg.icon !== undefined ||
+      xml.includes("<Icon>")
+    )
+      throw Error("Unexpected icon in historical VSIX");
+  } else if (
+    pkg.icon !== icon ||
+    digest(entries.get(iconEntry)) !== iconSha ||
+    !xml.includes(`<Icon>${iconEntry}</Icon>`) ||
+    !xml.includes(
+      `Type="Microsoft.VisualStudio.Services.Icons.Default" Path="${iconEntry}"`,
+    )
+  )
+    throw Error("Unexpected Kernivio icon or VSIX reference");
   if (
     !beforeMit &&
     (pkg.license !== "MIT" ||
@@ -154,5 +178,6 @@ export async function inspectVsix(path, previousSha) {
     sha256,
     entries: entries.size,
     main: digest(entries.get("extension/dist/extension.js")),
+    icon: beforeIcon ? undefined : iconSha,
   };
 }

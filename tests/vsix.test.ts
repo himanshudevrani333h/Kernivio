@@ -22,15 +22,34 @@ async function fixture(change: string) {
   const file = join(dir, "test.vsix");
   const archive = new ZipFile();
   const data = buffer(archive.outputStream);
-  function add(name: string, contents = "sample", mode = 0o100644) {
+  function add(
+    name: string,
+    contents: string | Buffer = "sample",
+    mode = 0o100644,
+  ) {
     archive.addBuffer(Buffer.from(contents), name, { mode });
   }
+  const beforeIcon = change === "legacy" || change === "before-icon";
   const identity = {
     ...manifest,
-    version: change === "legacy" ? "0.0.2" : manifest.version,
+    version:
+      change === "legacy" ? "0.0.2" : beforeIcon ? "0.0.4" : manifest.version,
+    icon: beforeIcon
+      ? undefined
+      : change === "icon-path"
+        ? "../other.png"
+        : manifest.icon,
     private: change !== "public",
   };
   add("extension/package.json", JSON.stringify(identity));
+  const icon = "extension/media/kernivio.png";
+  if (!beforeIcon && change !== "missing-icon")
+    add(
+      icon,
+      change === "changed-icon"
+        ? "bad"
+        : await readFile(join(app, manifest.icon)),
+    );
   if (change !== "legacy" && change !== "no-license")
     add(
       "extension/LICENSE.txt",
@@ -46,7 +65,11 @@ async function fixture(change: string) {
       identity.version +
       '" Publisher="' +
       identity.publisher +
-      '" /><License>extension/LICENSE.txt</License>',
+      '" /><License>extension/LICENSE.txt</License>' +
+      (beforeIcon
+        ? ""
+        : `<Icon>${change === "icon-xml" ? "other.png" : icon}</Icon>` +
+          `<Asset Type="Microsoft.VisualStudio.Services.Icons.Default" Path="${change === "icon-asset" ? "other.png" : icon}" />`),
   );
   add("[Content_Types].xml");
   add("extension/readme.md");
@@ -93,6 +116,11 @@ it.each([
   "public",
   "no-license",
   "changed-license",
+  "missing-icon",
+  "changed-icon",
+  "icon-path",
+  "icon-xml",
+  "icon-asset",
 ])("refuses %s even for a hash-matched archive", async (change) => {
   const { file, sha } = await fixture(change);
   await expect(inspectVsix(file, sha)).rejects.toThrow(
@@ -103,7 +131,7 @@ it("rejects a wrong rollback digest and changed development payloads", async () 
   const { file, sha } = await fixture("changed");
   await expect(inspectVsix(file, sha)).resolves.toMatchObject({
     version: manifest.version,
-    entries: 15,
+    entries: 16,
   });
   await expect(inspectVsix(file, "0".repeat(64))).rejects.toThrow(/checksum/);
   await expect(inspectVsix(file)).rejects.toThrow(
@@ -117,6 +145,26 @@ it("only permits the old notice layout with an independent rollback hash", async
     version: "0.0.2",
     entries: 13,
   });
+});
+it("accepts an iconless 0.0.4 only with an independent rollback hash", async () => {
+  const { file, sha } = await fixture("before-icon");
+  await expect(inspectVsix(file)).rejects.toThrow(/Missing required/);
+  await expect(inspectVsix(file, sha)).resolves.toMatchObject({
+    version: "0.0.4",
+    entries: 15,
+    icon: undefined,
+  });
+});
+it("ships a square 256 pixel PNG in the private preview", async () => {
+  expect(manifest).toMatchObject({
+    private: true,
+    preview: true,
+    icon: "media/kernivio.png",
+  });
+  const png = await readFile(join(app, manifest.icon));
+  expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  expect(png.subarray(12, 16).toString("ascii")).toBe("IHDR");
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([256, 256]);
 });
 it("rejects changed payloads even if notices match the reviewed text", async () => {
   const { file } = await fixture("payload");

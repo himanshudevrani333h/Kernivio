@@ -48,6 +48,7 @@ try {
     "src",
     "README.md",
     "LICENSE.txt",
+    "media/kernivio.png",
     "build-search.mjs",
     "build-extension.mjs",
     "notices.mjs",

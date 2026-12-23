@@ -132,6 +132,7 @@ for (const [stage, path, pkg] of [
           extensions,
           version: pkg.version,
           main: pkg.main,
+          icon: pkg.icon,
         }),
         KERNIVIO_LOCAL_SMOKE: live && stage === "clean" ? "1" : "0",
       },
