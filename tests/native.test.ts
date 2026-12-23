@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:https";
 import { createServer as plain } from "node:http";
 import { randomBytes } from "node:crypto";
@@ -21,44 +22,55 @@ const yes = async () => true;
 const signal = new AbortController().signal;
 const key = randomBytes(32).toString("hex");
 const prompt = "Synthetic local task";
+const mlxPrompt = "What is 2 + 2? Reply with just the digit.";
 function tlsIdentity() {
   const bin =
     process.platform === "win32"
       ? join(process.env.ProgramFiles!, "Git", "usr", "bin", "openssl.exe")
       : "/usr/bin/openssl";
-  // Use an in-memory, ephemeral leaf. LibreSSL needs extensions in a config.
-  const pem = execFileSync(
-    bin,
-    [
-      "req",
-      "-new",
-      "-x509",
-      "-newkey",
-      "rsa:2048",
-      "-nodes",
-      "-days",
-      "1",
-      "-subj",
-      "/CN=127.0.0.1",
-      "-config",
-      join(process.cwd(), "tests", "fixtures", "loopback.cnf"),
-      "-keyout",
-      "-",
-      "-out",
-      "-",
-    ],
-    {
-      stdio: ["ignore", "pipe", "ignore"],
-    },
-  ).toString();
-  return {
-    key: pem.match(
-      /-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA )?PRIVATE KEY-----/,
-    )![0],
-    cert: pem.match(
-      /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/,
-    )![0],
-  };
+  // LibreSSL can treat "-" as a literal key filename. Use a private temporary
+  // directory there and let the certificate default to stdout on all hosts.
+  const dir =
+    process.platform === "darwin"
+      ? mkdtempSync(join(tmpdir(), "kernivio-tls-"))
+      : undefined;
+  try {
+    const keyPath = dir ? join(dir, "key.pem") : "-";
+    const pem = execFileSync(
+      bin,
+      [
+        "req",
+        "-new",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=127.0.0.1",
+        "-config",
+        join(process.cwd(), "tests", "fixtures", "loopback.cnf"),
+        "-keyout",
+        keyPath,
+      ],
+      {
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    ).toString();
+    return {
+      key: dir
+        ? readFileSync(keyPath)
+        : pem.match(
+            /-----BEGIN (?:RSA )?PRIVATE KEY-----[\s\S]*?-----END (?:RSA )?PRIVATE KEY-----/,
+          )![0],
+      cert: pem.match(
+        /-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/,
+      )![0],
+    };
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
 }
 const identity = tlsIdentity();
 let target: NativeTarget & { kind: "compatible" };
@@ -87,6 +99,51 @@ const server = createServer(identity, async (req, res) => {
   if (behavior === "oversize") return res.end("a".repeat(70000));
   if (behavior === "invalid") return res.end('{"choices":[]}');
   const msg = JSON.parse(data);
+  if (behavior === "mlx" && process.env.KERNIVIO_MLX_SMOKE === "1") {
+    if (
+      msg.model !== "default_model" ||
+      msg.messages?.length !== 1 ||
+      msg.messages[0].role !== "user" ||
+      msg.messages[0].content !== mlxPrompt
+    )
+      return res.writeHead(400).end();
+    // Feed only the synthetic request through a pipe. No unauthenticated
+    // Python port, model selection, or prompt on the command line.
+    const child = execFile(
+      process.env.KERNIVIO_MLX_PYTHON!,
+      ["-I", "tests/fixtures/mlx_smoke.py", "--infer"],
+      { timeout: 75000, maxBuffer: 65536, encoding: "utf8" },
+      (error, stdout, stderr) => {
+        if (error) {
+          const kind = stderr.match(/^([A-Za-z]+Error):/m)?.[1];
+          console.error(
+            "MLX inference failed",
+            kind ?? error.signal ?? error.code,
+          );
+          return res.writeHead(503).end();
+        }
+        try {
+          const output = JSON.parse(stdout);
+          liveReply = output.text;
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: { role: "assistant", content: output.text },
+                  finish_reason: output.reason,
+                },
+              ],
+            }),
+          );
+        } catch {
+          res.writeHead(502).end();
+        }
+      },
+    );
+    child.stdin?.on("error", () => child.kill());
+    child.stdin?.end(JSON.stringify(msg.messages));
+    return;
+  }
   if (behavior === "cpu" && process.env.KERNIVIO_NATIVE_TLS_SMOKE === "1") {
     if (
       msg.model !== "local-1" ||
@@ -156,6 +213,38 @@ afterAll(() => {
   server.closeAllConnections();
   server.close();
 });
+
+if (process.env.KERNIVIO_MLX_SMOKE === "1") {
+  it("transports a live MLX-LM reply through the authenticated Apple Silicon gateway", async () => {
+    expect(process.platform).toBe("darwin");
+    expect(process.arch).toBe("arm64");
+    expect(process.env.HF_HUB_OFFLINE).toBe("1");
+    behavior = "mlx";
+    const start = performance.now();
+    try {
+      const result = await nativeChat(
+        { ...target, kind: "mlx", model: "default_model" },
+        mlxPrompt,
+        signal,
+        scope,
+        yes,
+      );
+      expect(result.text.trim().length).toBeGreaterThan(0);
+      expect(result.text === liveReply).toBe(true);
+      console.log(
+        "MLX CPU ms",
+        Math.round(performance.now() - start),
+        "exact digit",
+        result.text.trim() === "4",
+        "truncated",
+        result.truncated,
+      );
+    } finally {
+      behavior = "ok";
+      liveReply = undefined;
+    }
+  }, 100000);
+}
 
 if (process.env.KERNIVIO_NATIVE_TLS_SMOKE === "1") {
   it("transports a real CPU reply over the authenticated HTTPS fixture", async () => {
