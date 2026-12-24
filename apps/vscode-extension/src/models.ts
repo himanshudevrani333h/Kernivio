@@ -139,14 +139,14 @@ export function registerModels(
           placeHolder: "Select a model to set up, test or manage",
         },
       );
-      if (!pick) return;
+      if (!pick) return "cancelled";
       const { model, installed, reason, warm, replaceDigest } = pick.choice;
       if (installed) {
         const action = await vscode.window.showQuickPick(
           ["Use model", warm ? "Unload from memory" : "Delete local model"],
           { title: model.name },
         );
-        if (!action) return;
+        if (!action) return "cancelled";
         if (action === "Delete local model") {
           const accepted = await vscode.window.showWarningMessage(
             "Delete " + model.name + " from local Ollama?",
@@ -179,7 +179,15 @@ export function registerModels(
           return;
         }
       }
-      if (reason) throw new InferenceError(reason);
+      if (reason) {
+        const message =
+          reason === "Insufficient free memory."
+            ? reason +
+              " Close unused applications or unload an idle model, then run Kernivio: Set Up Local AI again."
+            : reason;
+        void vscode.window.showErrorMessage(message);
+        return { status: "blocked", reason };
+      }
       if (!installed) {
         const answer = await vscode.window.showInformationMessage(
           replaceDigest
@@ -250,7 +258,7 @@ export function registerModels(
         ],
         { title: model.name + " - local only" },
       );
-      if (!action) return;
+      if (!action) return "cancelled";
       if (action === "Benchmark") return await benchmark();
       if (action !== "Stream test response") {
         await context.globalState.update(
@@ -265,12 +273,13 @@ export function registerModels(
           "Only this prompt goes to local Ollama. Output opens in a read-only local document.",
         value: "Write a short Python function to add two integers.",
       });
-      if (!prompt) return;
+      if (!prompt) return "cancelled";
       await stream.open();
       const final = await progress("Generating locally", () =>
         provider.generate(model, prompt, signal, (text) => stream.append(text)),
       );
       stream.append(final.truncated ? "\n[Output limit reached]\n" : "\n");
+      return "streamed";
     } catch (error) {
       if (signal.aborted)
         void vscode.window.showInformationMessage(
@@ -282,6 +291,7 @@ export function registerModels(
             ? error.message
             : "Local operation failed. Check Ollama, storage and connectivity for downloads. Retry setup to resume supported pulls.",
         );
+      return signal.aborted ? "cancelled" : "failed";
     } finally {
       active = undefined;
     }

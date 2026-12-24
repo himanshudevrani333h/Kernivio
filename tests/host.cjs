@@ -1,8 +1,11 @@
 const vscode = require("vscode");
 const assert = require("node:assert/strict");
-exports.run = async () => {
+// The test runner supplies its own arguments to run(). Only the isolated
+// installation driver selects an explicit extension ID.
+exports.run = () => exports.checkHost("kernivio-dev.kernivio-extension");
+exports.checkHost = async (extensionId) => {
   const start = Date.now();
-  const ext = vscode.extensions.getExtension("kernivio-dev.kernivio-extension");
+  const ext = vscode.extensions.getExtension(extensionId);
   assert.ok(ext);
   if (
     process.env.KERNIVIO_NATIVE_SMOKE === "1" &&
@@ -75,12 +78,17 @@ exports.run = async () => {
               "4ff64a7f502a08b7616edb8ca0a79eb1853fc363d842b7df4b46915d11a3fb09",
           ),
         );
+        const release = extensionId === "Kernivio.kernivio-extension";
         if (process.env.KERNIVIO_INSTALL_CHECK) {
           // Wait for cold start headroom in the new editor. Do not override
           // the production admission check or select any download prompts.
           const { freemem } = require("node:os");
           const deadline = Date.now() + 60000;
-          while (freemem() < 1248 * 1048576 && Date.now() < deadline)
+          while (
+            !release &&
+            freemem() < 1248 * 1048576 &&
+            Date.now() < deadline
+          )
             await new Promise((resolve) => setTimeout(resolve, 1000));
           console.log(
             "Installed host free MiB",
@@ -98,8 +106,9 @@ exports.run = async () => {
         let finished = false;
         const setup = vscode.commands
           .executeCommand("kernivio.models")
-          .then(() => {
+          .then((result) => {
             finished = true;
+            return result;
           });
         const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         for (let i = 0; i < 45 && !finished; i++) {
@@ -111,7 +120,7 @@ exports.run = async () => {
             break;
           await vscode.commands.executeCommand("quickInput.accept");
         }
-        await Promise.race([
+        const result = await Promise.race([
           setup,
           wait(45000).then(() =>
             assert.fail("Timed out waiting for local inference"),
@@ -119,6 +128,11 @@ exports.run = async () => {
         ]);
         await wait(300);
         listener.dispose();
+        if (release) {
+          if (result?.status === "blocked")
+            assert.fail("Model admission blocked: " + result.reason);
+          assert.equal(result, "streamed", "Setup did not finish streaming");
+        }
         const doc = vscode.window.activeTextEditor?.document;
         assert.equal(doc?.uri.scheme, "kernivio-response");
         assert.ok(doc.getText().trim().length > 0 && updates > 1);

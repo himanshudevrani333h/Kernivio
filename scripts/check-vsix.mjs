@@ -7,12 +7,18 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { inspectVsix, root } from "./vsix-audit.mjs";
+import { basename, dirname, join } from "node:path";
+import {
+  candidate,
+  marketplaceCandidate,
+  inspectVsix,
+  root,
+} from "./vsix-audit.mjs";
 
 const pnpm = process.env.npm_execpath;
-if (!pnpm || process.argv.length !== 2)
-  throw Error("Run pnpm run check:vsix without arguments");
+const marketplace = process.argv[2] === "--marketplace";
+if (!pnpm || process.argv.length !== (marketplace ? 3 : 2))
+  throw Error("Run pnpm run check:vsix with optional --marketplace");
 function run(cwd, ...args) {
   execFileSync(process.execPath, [pnpm, ...args], {
     cwd,
@@ -22,8 +28,16 @@ function run(cwd, ...args) {
 }
 async function build(cwd) {
   run(cwd, "exec", "turbo", "run", "build", "--force");
-  run(cwd, "--filter", "kernivio-extension", "run", "vsix");
-  return (await inspectVsix(join(cwd, "kernivio-dev.vsix"))).sha256;
+  run(
+    cwd,
+    "--filter",
+    "kernivio-extension",
+    "run",
+    "vsix",
+    ...process.argv.slice(2),
+  );
+  const archive = basename(marketplace ? marketplaceCandidate : candidate);
+  return (await inspectVsix(join(cwd, archive), undefined, marketplace)).sha256;
 }
 
 const first = await build(root);
@@ -47,6 +61,7 @@ try {
     "tsconfig.json",
     "src",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE.txt",
     "media/kernivio.png",
     "build-search.mjs",

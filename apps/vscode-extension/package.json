@@ -3,7 +3,7 @@
   "displayName": "Kernivio",
   "description": "Chat with local models, get inline code suggestions, search your workspace and review edits before applying them.",
   "publisher": "kernivio-dev",
-  "version": "0.0.5",
+  "version": "0.1.0",
   "license": "MIT",
   "private": true,
   "preview": true,

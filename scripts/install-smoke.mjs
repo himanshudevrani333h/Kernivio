@@ -10,19 +10,42 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { candidate, extensionId, inspectVsix, root } from "./vsix-audit.mjs";
+import {
+  candidate,
+  extensionId,
+  inspectVsix,
+  marketplaceCandidate,
+  marketplaceId,
+  root,
+} from "./vsix-audit.mjs";
 
-const code = process.env.VSCODE_EXECUTABLE_PATH;
-const [baseline, checksum, ...extra] = process.argv.slice(2);
+const marketplace = process.argv[2] === "--marketplace";
+const target = marketplace ? marketplaceCandidate : candidate;
+const expectedId = marketplace ? marketplaceId : extensionId;
+const [baseline, checksum, ...extra] = process.argv.slice(marketplace ? 3 : 2);
+const cleanOnly =
+  marketplace && baseline === "--clean" && process.argv.length === 4;
+let code = process.env.VSCODE_EXECUTABLE_PATH;
+if (!code && cleanOnly && process.env.GITHUB_ACTIONS === "true") {
+  // Reuse the stable editor provisioned by the preceding development-host smoke.
+  const { downloadAndUnzipVSCode } = await import("@vscode/test-electron");
+  code = await downloadAndUnzipVSCode("stable");
+  if (process.platform === "darwin" && !existsSync(code))
+    code = join(dirname(code), "Code");
+}
 if (!code || !isAbsolute(code) || !existsSync(code))
   throw Error("Set VSCODE_EXECUTABLE_PATH to the installed editor executable");
-if (!baseline || !/^[\da-f]{64}$/i.test(checksum ?? "") || extra.length)
-  throw Error("Expected a previous local VSIX path and its trusted SHA-256");
-const previous = resolve(baseline);
-const current = await inspectVsix(candidate);
-const old = await inspectVsix(previous, checksum.toLowerCase());
-if (old.version.localeCompare(current.version, "en", { numeric: true }) >= 0)
-  throw Error("Rollback needs an earlier version of this extension");
+const current = await inspectVsix(target, undefined, marketplace);
+const stages = [["clean", target, current]];
+if (!cleanOnly) {
+  if (!baseline || !/^[\da-f]{64}$/i.test(checksum ?? "") || extra.length)
+    throw Error("Expected a previous local VSIX path and its trusted SHA-256");
+  const previous = resolve(baseline);
+  const old = await inspectVsix(previous, checksum.toLowerCase(), marketplace);
+  if (old.version.localeCompare(current.version, "en", { numeric: true }) >= 0)
+    throw Error("Rollback needs an earlier version of this extension");
+  stages.push(["rollback", previous, old], ["upgrade", target, current]);
+}
 
 // Recent Windows builds put the CLI in a directory named for the build.
 const home = dirname(code);
@@ -95,20 +118,20 @@ function invoke(args) {
 function installed() {
   return invoke(["--list-extensions", "--show-versions"])
     .split(/\r?\n/)
-    .filter((line) => line.startsWith(extensionId + "@"));
+    .map((line) => line.toLowerCase())
+    .filter((line) => line.startsWith(expectedId.toLowerCase() + "@"));
 }
 if (installed().length) throw Error("A fresh profile is required");
-for (const [stage, path, pkg] of [
-  ["clean", candidate, current],
-  ["rollback", previous, old],
-  ["upgrade", candidate, current],
-]) {
+for (const [stage, path, pkg] of stages) {
   const start = performance.now();
   // Recheck the selected bytes immediately before invoking the installer.
-  await inspectVsix(path, pkg.sha256);
+  await inspectVsix(path, pkg.sha256, marketplace);
   invoke(["--install-extension", path, "--force"]);
   const found = installed();
-  if (found.length !== 1 || found[0] !== extensionId + "@" + pkg.version)
+  if (
+    found.length !== 1 ||
+    found[0] !== expectedId.toLowerCase() + "@" + pkg.version
+  )
     throw Error("Unexpected installed version during " + stage);
   const marker = join(test, stage + ".json");
   execFileSync(
@@ -130,6 +153,8 @@ for (const [stage, path, pkg] of [
         KERNIVIO_INSTALL_CHECK: JSON.stringify({
           marker,
           extensions,
+          extensionId: expectedId,
+          release: marketplace && stage !== "rollback",
           version: pkg.version,
           main: pkg.main,
           icon: pkg.icon,

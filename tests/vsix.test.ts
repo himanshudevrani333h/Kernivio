@@ -4,7 +4,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buffer } from "node:stream/consumers";
-import { app, digest, inspectVsix, manifest } from "../scripts/vsix-audit.mjs";
+import {
+  app,
+  digest,
+  inspectVsix,
+  manifest,
+  marketplaceManifest,
+} from "../scripts/vsix-audit.mjs";
 import { renderNotices } from "../apps/vscode-extension/notices.mjs";
 
 // Exercise real ZIP decoding using the same locked writer as VSCE. No built
@@ -16,7 +22,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0))
     await rm(dir, { recursive: true, force: true });
 });
-async function fixture(change: string) {
+async function fixture(change: string, marketplace = false) {
   const dir = await mkdtemp(join(tmpdir(), "kernivio-vsix-"));
   dirs.push(dir);
   const file = join(dir, "test.vsix");
@@ -31,7 +37,7 @@ async function fixture(change: string) {
   }
   const beforeIcon = change === "legacy" || change === "before-icon";
   const identity = {
-    ...manifest,
+    ...(marketplace ? marketplaceManifest() : manifest),
     version:
       change === "legacy" ? "0.0.2" : beforeIcon ? "0.0.4" : manifest.version,
     icon: beforeIcon
@@ -39,8 +45,13 @@ async function fixture(change: string) {
       : change === "icon-path"
         ? "../other.png"
         : manifest.icon,
-    private: change !== "public",
+    ...(marketplace ? {} : { private: change !== "public" }),
   };
+  if (change === "publisher") identity.publisher = "kernivio-dev";
+  if (change === "scripts") identity.scripts = { build: "unexpected" };
+  if (change === "preview") identity.preview = true;
+  if (change === "private") identity.private = true;
+  if (marketplace && change !== "no-changelog") add("extension/changelog.md");
   add("extension/package.json", JSON.stringify(identity));
   const icon = "extension/media/kernivio.png";
   if (!beforeIcon && change !== "missing-icon")
@@ -66,6 +77,12 @@ async function fixture(change: string) {
       '" Publisher="' +
       identity.publisher +
       '" /><License>extension/LICENSE.txt</License>' +
+      (marketplace
+        ? `<GalleryFlags>Public${change === "flag" ? " Preview" : ""}</GalleryFlags><Asset Path="extension/changelog.md" />`
+        : "") +
+      (change === "pre-release"
+        ? '<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="true" />'
+        : "") +
       (beforeIcon
         ? ""
         : `<Icon>${change === "icon-xml" ? "other.png" : icon}</Icon>` +
@@ -169,4 +186,62 @@ it("ships a square 256 pixel PNG in the private preview", async () => {
 it("rejects changed payloads even if notices match the reviewed text", async () => {
   const { file } = await fixture("payload");
   await expect(inspectVsix(file)).rejects.toThrow(/differs from local build/);
+});
+
+it("keeps the two extension identities and package layouts separate", async () => {
+  const release = await fixture("release", true);
+  const preview = await fixture("normal");
+  await expect(
+    inspectVsix(release.file, release.sha, true),
+  ).resolves.toMatchObject({ version: manifest.version, entries: 17 });
+  await expect(inspectVsix(release.file, release.sha)).rejects.toThrow(
+    /Unexpected/,
+  );
+  await expect(inspectVsix(preview.file, preview.sha, true)).rejects.toThrow(
+    /Missing required/,
+  );
+  expect(marketplaceManifest()).toMatchObject({
+    publisher: "Kernivio",
+    name: "kernivio-extension",
+    displayName: "Kernivio",
+  });
+  expect(manifest.publisher).toBe("kernivio-dev");
+});
+it.each([
+  "publisher",
+  "preview",
+  "private",
+  "scripts",
+  "no-changelog",
+  "flag",
+  "pre-release",
+  "changed-icon",
+  "changed-license",
+  "extra",
+  "duplicate",
+])(
+  "rejects %s in a Marketplace archive even with a matching digest",
+  async (change) => {
+    const { file, sha } = await fixture(change, true);
+    await expect(inspectVsix(file, sha, true)).rejects.toThrow(
+      /Unexpected|Missing required/,
+    );
+  },
+);
+it("ships the current release notes and pinned HTTPS screenshots", async () => {
+  const notes = await readFile(join(app, "CHANGELOG.md"), "utf8");
+  const readme = await readFile(join(app, "README.md"), "utf8");
+  expect(notes.split("\n")).toContain("## " + manifest.version);
+  expect(readme).not.toMatch(
+    /Development preview|Install from VSIX|development publisher identity/,
+  );
+  const images = Array.from(
+    readme.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g),
+    (m) => m[1],
+  );
+  expect(images).toHaveLength(2);
+  for (const image of images)
+    expect(image).toMatch(
+      /^https:\/\/raw\.githubusercontent\.com\/himanshudevrani333h\/Kernivio\/[0-9a-f]{40}\/apps\/vscode-extension\/media\/(sidebar|review)\.png$/,
+    );
 });

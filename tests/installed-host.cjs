@@ -6,8 +6,21 @@ const { dirname, join } = require("node:path");
 
 exports.run = async () => {
   const expected = JSON.parse(process.env.KERNIVIO_INSTALL_CHECK);
-  const ext = vscode.extensions.getExtension("kernivio-dev.kernivio-extension");
+  const ext = vscode.extensions.getExtension(expected.extensionId);
   assert.ok(ext);
+  assert.equal(
+    ext.packageJSON.publisher + "." + ext.packageJSON.name,
+    expected.extensionId,
+  );
+  if (expected.release) {
+    assert.equal(ext.packageJSON.preview, undefined);
+    assert.equal(ext.packageJSON.private, undefined);
+    assert.ok(
+      readFileSync(join(ext.extensionPath, "changelog.md"), "utf8").includes(
+        "## " + expected.version,
+      ),
+    );
+  }
   assert.equal(
     dirname(realpathSync(ext.extensionPath)),
     realpathSync(expected.extensions),
@@ -27,7 +40,7 @@ exports.run = async () => {
   }
   // Reuse the sidebar, hardware and optional real model checks. The only
   // extension in development mode should be the empty test driver.
-  await require("./host.cjs").run();
+  await require("./host.cjs").checkHost(expected.extensionId);
   assert.ok(ext.isActive);
   assert.equal(ext.exports.native, undefined);
   writeFileSync(

@@ -119,7 +119,15 @@ Save a verified copy of your previous development VSIX and record its SHA-256 be
 
 To exercise installation on Windows, set `VSCODE_EXECUTABLE_PATH` to the absolute path of Code.exe. Run `pnpm run smoke:install <previous.vsix> <trusted-sha256>` with an earlier build of the same development extension. This creates an isolated profile under `.smoke/`, installs the current package, rolls back and upgrades again. Each stage launches a new editor window and checks the installed extension. The default test needs no model. Set `KERNIVIO_LOCAL_SMOKE=1` only for a real streaming test with the verified Qwen2.5-Coder 0.5B model already installed in local Ollama. The script never installs models.
 
-The [foundation](packages/foundation/src/index.ts) has no editor dependency. Kernivio's own code uses the [MIT license](LICENSE). The development package includes a copy and separate notices for bundled components. Model licenses are independent. The release publisher is undecided.
+### Build the Marketplace package
+
+Run `pnpm run package:marketplace` from the repository root. It writes `Kernivio-<version>.vsix` with the publisher ID `Kernivio`, the Marketplace listing and a changelog. This command only builds and audits the file. It does not upload anything.
+
+Run `pnpm run check:vsix --marketplace` for two independent builds and a byte comparison. Set `VSCODE_EXECUTABLE_PATH` to an installed VS Code executable and run `pnpm run smoke:install --marketplace --clean` to verify the package in a disposable profile. To also test rollback and upgrade, replace `--clean` with the path and trusted SHA-256 of an older package from the same publisher.
+
+The development and Marketplace extensions have different IDs. Disable the development extension before using the Marketplace build in the same profile to avoid duplicate commands. Settings stored under the old extension identity and private chat history do not automatically transfer. Compatible installed Ollama models can be reused.
+
+The [foundation](packages/foundation/src/index.ts) has no editor dependency. Kernivio's own code uses the [MIT license](LICENSE). Both packages include a copy and separate notices for bundled components. Model licenses are independent.
 
 ### Privacy and security
 

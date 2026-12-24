@@ -15,6 +15,27 @@ export const extensionId = "kernivio-dev.kernivio-extension";
 export const manifest = JSON.parse(
   readFileSync(join(app, "package.json"), "utf8"),
 );
+export const marketplaceId = "Kernivio.kernivio-extension";
+if (!/^\d+\.\d+\.\d+$/.test(manifest.version))
+  throw Error("Invalid extension version");
+export const marketplaceCandidate = join(
+  root,
+  `Kernivio-${manifest.version}.vsix`,
+);
+export function marketplaceManifest() {
+  // All runtime dependencies are bundled. Build scripts and workspace version
+  // specifiers belong to the development workspace only.
+  const pkg = { ...manifest, publisher: "Kernivio" };
+  for (const key of [
+    "private",
+    "preview",
+    "scripts",
+    "dependencies",
+    "devDependencies",
+  ])
+    delete pkg[key];
+  return pkg;
+}
 const requireApp = createRequire(join(app, "package.json"));
 // Reuse the ZIP reader in the locked VSCE toolchain. Never extract a candidate
 // to the filesystem before checking the complete file list and identities.
@@ -41,10 +62,22 @@ const files = [
   "dist/ui/status.js",
   "dist/ui/chat.css",
 ];
+const changelog = "extension/changelog.md";
+export const marketplaceFiles = [...files, "changelog.md"];
+export function inputName(name) {
+  if (name === "readme.md") return "README.md";
+  if (name === "changelog.md") return "CHANGELOG.md";
+  return name;
+}
+export function inputBytes(name, marketplace) {
+  if (marketplace && name === "package.json")
+    return Buffer.from(JSON.stringify(marketplaceManifest(), null, 2) + "\n");
+  return readFileSync(resolve(app, inputName(name)));
+}
 const allowed = new Set([
   "extension.vsixmanifest",
   "[Content_Types].xml",
-  ...files.map((file) => "extension/" + file),
+  ...marketplaceFiles.map((file) => "extension/" + file),
 ]);
 export const digest = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -94,7 +127,7 @@ async function contents(bytes) {
 
 // A previous package is accepted only by an independently supplied digest.
 // A new package must agree byte-for-byte with the local build.
-export async function inspectVsix(path, previousSha) {
+export async function inspectVsix(path, previousSha, marketplace = false) {
   const size = statSync(path).size;
   if (!size || size > 8 * 1024 * 1024) throw Error("Invalid VSIX size");
   const bytes = readFileSync(path);
@@ -111,10 +144,23 @@ export async function inspectVsix(path, previousSha) {
   const pkg = JSON.parse(entries.get("extension/package.json").toString());
   // The two earlier development archives predate the JavaScript notices.
   // Accept that layout only as a separately hash-verified rollback input.
-  const legacy = previous && ["0.0.1", "0.0.2"].includes(pkg.version);
-  const beforeMit = legacy || (previous && pkg.version === "0.0.3");
-  const beforeIcon = beforeMit || (previous && pkg.version === "0.0.4");
+  const oldDev = previous && !marketplace;
+  const legacy = oldDev && ["0.0.1", "0.0.2"].includes(pkg.version);
+  const beforeMit = legacy || (oldDev && pkg.version === "0.0.3");
+  const beforeIcon = beforeMit || (oldDev && pkg.version === "0.0.4");
+  // Only this independently audited, same-publisher rehearsal can roll back
+  // to a private preview. Never accept a development ID for a public install.
+  const rehearsal =
+    marketplace &&
+    previous &&
+    pkg.version === "0.0.5" &&
+    sha256 ===
+      "fa2dd500bb061fa7b458616ab747072f2f456cc619e20c54221743a8657e9f9e";
+  const release = marketplace && !rehearsal;
+  if (!release && entries.has(changelog))
+    throw Error("Unexpected changelog in preview");
   for (const file of allowed) {
+    if (!release && file === changelog) continue;
     if (legacy && file === "extension/dist/third-party-notices.txt") continue;
     if (beforeMit && file === "extension/LICENSE.txt") continue;
     if (beforeIcon && file === iconEntry) continue;
@@ -147,8 +193,11 @@ export async function inspectVsix(path, previousSha) {
   )
     throw Error("Unexpected or missing Kernivio MIT license");
   if (
-    pkg.publisher + "." + pkg.name !== extensionId ||
-    pkg.private !== true ||
+    pkg.publisher + "." + pkg.name !==
+      (marketplace ? marketplaceId : extensionId) ||
+    (release
+      ? pkg.private !== undefined || pkg.preview !== undefined
+      : pkg.private !== true) ||
     !/^\d+\.\d+\.\d+$/.test(pkg.version) ||
     pkg.main !== "./dist/extension.js" ||
     !xml.includes(
@@ -162,13 +211,23 @@ export async function inspectVsix(path, previousSha) {
     )
   )
     throw Error("Unexpected package identity or entry point");
+  if (
+    release &&
+    (!xml.includes("<GalleryFlags>Public</GalleryFlags>") ||
+      xml.includes("Microsoft.VisualStudio.Code.PreRelease") ||
+      !xml.includes(changelog) ||
+      pkg.displayName !== "Kernivio" ||
+      ["scripts", "dependencies", "devDependencies"].some((key) =>
+        Object.hasOwn(pkg, key),
+      ))
+  )
+    throw Error("Unexpected Marketplace listing or packaging metadata");
   if (!previous) {
     for (const [file, text] of Object.entries(renderNotices()))
       if (!entries.get("extension/dist/" + file).equals(Buffer.from(text)))
         throw Error("Package differs from reviewed notices: " + file);
-    for (const name of files) {
-      const path = resolve(app, name === "readme.md" ? "README.md" : name);
-      if (!entries.get("extension/" + name).equals(readFileSync(path)))
+    for (const name of release ? marketplaceFiles : files) {
+      if (!entries.get("extension/" + name).equals(inputBytes(name, release)))
         throw Error("Package differs from local build: " + name);
     }
     checkParser((file) => entries.get("extension/dist/" + file));

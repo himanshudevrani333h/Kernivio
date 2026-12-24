@@ -61,6 +61,11 @@ jobs:
         run: xvfb-run -a pnpm smoke
       - if: runner.os != 'Linux'
         run: pnpm smoke
+      - run: pnpm run package:marketplace
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a pnpm run smoke:install --marketplace --clean
+      - if: runner.os != 'Linux'
+        run: pnpm run smoke:install --marketplace --clean
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -82,3 +87,5 @@ jobs:
       - name: Check keyboard navigation and accessible names
         run: node scripts/accessibility.mjs "$(command -v google-chrome)"
       - run: xvfb-run -a pnpm smoke
+      - run: pnpm run check:vsix --marketplace
+      - run: xvfb-run -a pnpm run smoke:install --marketplace --clean

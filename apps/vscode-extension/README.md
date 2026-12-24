@@ -1,12 +1,14 @@
 # Kernivio
 
-Kernivio brings local AI chat, inline suggestions and code review to VS Code. It works without a Kernivio account or API key. You can search saved files before you download a model.
+Ask questions about selected code, get inline suggestions and review proposed changes in a diff. Kernivio runs coding models on your computer through [Ollama](https://ollama.com/download). No account or API key is required.
 
-**Development preview** · Install the local VSIX in VS Code 1.100 or later using **Extensions: Install from VSIX...**. See the [build and installation guide](https://github.com/himanshudevrani333h/Kernivio#try-the-extension) to make your own package. Runtimes and model weights are separate.
+Use VS Code 1.100 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model, installed separately. Once a supported model is verified, you can use it offline.
+
+![Kernivio in Explorer beside a sample TypeScript file](https://raw.githubusercontent.com/himanshudevrani333h/Kernivio/29040b911126338f23bd409ade655632bf58e127/apps/vscode-extension/media/sidebar.png)
 
 ## First session
 
-1. Open a trusted local test folder. In the Command Palette, run **Kernivio: Inspect Hardware**. You can try **Kernivio: Search Workspace** in Keywords mode without installing a model.
+1. Open the Command Palette and run **Kernivio: Inspect Hardware**. For a model-free first search, run **Kernivio: Search Workspace** and choose **Keywords**.
 2. For chat and suggestions, start [Ollama](https://ollama.com/download) on 127.0.0.1:11434 and run **Kernivio: Set Up Local AI**. Select an eligible coding model. Review the size and license before approving a download. Existing verified models can be reused offline.
 3. Choose **Use model** if prompted and then **Stream test response**. The result opens in a read-only editor. Open **Kernivio: Open Local Chat** to start a conversation.
 4. Type inside a function and press Tab to accept an inline suggestion. To turn suggestions off, disable **Kernivio › Autocomplete: Enabled** in Settings.
@@ -18,6 +20,14 @@ If a model is unavailable, check that Ollama is running locally, close memory-in
 - **Understand code.** Select a function, right-click and choose **Kernivio: Explain Selection**. Follow up in the Kernivio view in Explorer.
 - **Review a proposed edit.** Select a short block and choose **Kernivio: Refactor Selection**. Inspect the diff, then apply the change or press Escape to leave the selection alone.
 - **Check your work.** Run **Kernivio: Review Staged Changes** to get feedback on excerpts from your staged files. You control what gets committed.
+
+After renaming an identifier, run **Kernivio: Suggest Next Edit**. It looks for another occurrence of the same text, which can also appear in a comment or a different scope. Review the highlighted change before applying it.
+
+![Kernivio previews an identifier change from duration to minutes with options to reject or apply](https://raw.githubusercontent.com/himanshudevrani333h/Kernivio/29040b911126338f23bd409ade655632bf58e127/apps/vscode-extension/media/review.png)
+
+## Moving from a development build
+
+Disable the separate `kernivio-dev.kernivio-extension` build before installing this extension. Running both can cause duplicate commands. Chat history, saved profiles and model preferences belong to the original extension identity. Set up your preferences again. You can reuse compatible models already installed in Ollama.
 
 ## Privacy and local data
 
@@ -43,4 +53,4 @@ The [project guide](https://github.com/himanshudevrani333h/Kernivio#readme) cove
 
 Check the [repository security page](https://github.com/himanshudevrani333h/Kernivio/security). When **Report a vulnerability** is available, use it to send a private report. If the button is missing, wait for a verified private channel. Do not put security details in a public issue. Include the extension and editor versions, platform, expected behavior and a minimal example made with synthetic data. Leave out credentials, personal information, private source, chat history and raw logs.
 
-Kernivio’s own code uses the [MIT license](https://github.com/himanshudevrani333h/Kernivio/blob/master/LICENSE). See `LICENSE.txt` in the installed extension. This build uses a development publisher identity. Name clearance and public release review are pending.
+Kernivio’s own code uses the [MIT license](https://github.com/himanshudevrani333h/Kernivio/blob/master/LICENSE). See `LICENSE.txt` in the installed extension.

@@ -10,6 +10,7 @@
     "typecheck": "turbo run typecheck",
     "test": "vitest run",
     "package": "pnpm build && pnpm --filter kernivio-extension run vsix",
+    "package:marketplace": "pnpm build && pnpm --filter kernivio-extension run vsix --marketplace",
     "check:vsix": "node scripts/check-vsix.mjs",
     "check:models": "pnpm --filter @kernivio/inference-core build && node scripts/audit-models.mjs",
     "smoke:install": "node scripts/install-smoke.mjs",
