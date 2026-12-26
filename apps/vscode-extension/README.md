@@ -4,6 +4,8 @@ Ask questions about selected code, get inline suggestions and review proposed ch
 
 Use VS Code 1.106 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model, installed separately. Once a supported model is verified, you can use it offline.
 
+![Kernivio in the Secondary Side Bar beside a TypeScript file, with starter prompts and the local model selector](https://raw.githubusercontent.com/himanshudevrani333h/Kernivio/b0393cb71e8391905dbf7b49e6b1a6cb8602cb7c/apps/vscode-extension/media/agent.png)
+
 ## Open the agent
 
 Run **Kernivio: Open Agent** from the Command Palette. Kernivio has its own Secondary Side Bar. Start a conversation with **+** in the title bar, browse history or open settings. VS Code remembers where you move a view. If it opens in Explorer after an upgrade, run **View: Move View** and choose Kernivio and a destination. On VS Code 1.100–1.105, stay on Kernivio 0.1.0 until you update the editor.

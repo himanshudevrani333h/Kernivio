@@ -248,11 +248,12 @@ it("ships the current release notes and pinned HTTPS screenshots", async () => {
     readme.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g),
     (m) => m[1],
   );
-  expect(images).toHaveLength(1);
-  expect(images[0]).toMatch(/\/media\/review\.png$/);
+  expect(images).toHaveLength(2);
+  expect(images[0]).toMatch(/\/media\/agent\.png$/);
+  expect(images[1]).toMatch(/\/media\/review\.png$/);
   expect(readme).not.toContain("media/sidebar.png");
   for (const image of images)
     expect(image).toMatch(
-      /^https:\/\/raw\.githubusercontent\.com\/himanshudevrani333h\/Kernivio\/[0-9a-f]{40}\/apps\/vscode-extension\/media\/(sidebar|review)\.png$/,
+      /^https:\/\/raw\.githubusercontent\.com\/himanshudevrani333h\/Kernivio\/[0-9a-f]{40}\/apps\/vscode-extension\/media\/(agent|review)\.png$/,
     );
 });
