@@ -24,10 +24,17 @@ export function activate(context: vscode.ExtensionContext) {
   const modelsBusy = registerModels(
     context,
     () => reviewing() || chat.busy() || search.busy() || agent.busy(),
+    () => {
+      void chat.refresh();
+    },
   );
   const chat = registerChat(
     context,
     () => reviewing() || modelsBusy() || search.busy() || agent.busy(),
+    {
+      runPanel: (...args) => agent.runPanel(...args),
+      excerpt: (signal) => search.excerpt(signal),
+    },
   );
   const search = registerSearch(
     context,
@@ -35,7 +42,11 @@ export function activate(context: vscode.ExtensionContext) {
   );
   const agent = registerAgent(
     context,
-    () => reviewing() || modelsBusy() || chat.busy() || search.busy(),
+    (fromPanel) =>
+      reviewing() ||
+      modelsBusy() ||
+      (!fromPanel && chat.busy()) ||
+      search.busy(),
     search.lookup,
   );
   const native = registerNative(context, () => busy() || reviewing());
@@ -67,17 +78,16 @@ export function activate(context: vscode.ExtensionContext) {
     () => reviewing() || busy(),
   );
   let renders = 0;
-  let refresh: (() => void) | undefined;
+  const diagnosticsUri = vscode.Uri.parse("kernivio-hardware:/Hardware.txt");
   let lines: string[] = [];
+  const diagnosticsChanged = new vscode.EventEmitter<vscode.Uri>();
   let pending: AbortController | undefined;
   async function inspect() {
     if (!vscode.workspace.isTrusted || pending) return;
-    await vscode.commands.executeCommand("kernivio.status.focus");
-    if (!vscode.workspace.isTrusted || pending) return;
+
     const controller = new AbortController();
     pending = controller;
-    lines = ["Reading host hardware..."];
-    refresh?.();
+
     try {
       const remote =
         Boolean(vscode.env.remoteName) &&
@@ -95,10 +105,26 @@ export function activate(context: vscode.ExtensionContext) {
       return undefined;
     } finally {
       pending = undefined;
-      refresh?.();
+      if (vscode.workspace.isTrusted) {
+        diagnosticsChanged.fire(diagnosticsUri);
+        await vscode.window.showTextDocument(
+          await vscode.workspace.openTextDocument(diagnosticsUri),
+          { preview: true, preserveFocus: true },
+        );
+        void chat.refresh();
+      }
     }
   }
   context.subscriptions.push(
+    diagnosticsChanged,
+    vscode.workspace.registerTextDocumentContentProvider("kernivio-hardware", {
+      onDidChange: diagnosticsChanged.event,
+      provideTextDocumentContent: (uri) =>
+        vscode.workspace.isTrusted &&
+        uri.toString() === diagnosticsUri.toString()
+          ? lines.join("\n")
+          : undefined,
+    }),
     vscode.commands.registerCommand("kernivio.hardware", inspect),
     { dispose: () => pending?.abort() },
   );
@@ -109,24 +135,25 @@ export function activate(context: vscode.ExtensionContext) {
       const binding = chat.bind(web);
       web.options = { enableScripts: true, localResourceRoots: [root] };
       function render() {
-        const state = snapshot(port);
-        logStatus(output, state);
+        logStatus(output, snapshot(port));
         const nonce = randomBytes(24).toString("hex");
         const css = web.asWebviewUri(vscode.Uri.joinPath(root, "chat.css"));
         const src = web.asWebviewUri(vscode.Uri.joinPath(root, "status.js"));
-        web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${css}"><title>Kernivio</title></head><body><main id="root" data-hardware='${encodeURIComponent(JSON.stringify(lines)).replaceAll("'", "%27")}' data-status='${JSON.stringify(state)}'></main><script type="module" nonce="${nonce}" src="${src}"></script></body></html>`;
+        web.html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${web.cspSource}; script-src 'nonce-${nonce}';"><link rel="stylesheet" href="${css}"><title>Kernivio</title></head><body><main id="root"></main><script type="module" nonce="${nonce}" src="${src}"></script></body></html>`;
         renders++;
       }
-      refresh = render;
-      const changes = vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("kernivio.logging")) render();
+      const visibility = view.onDidChangeVisibility(() => {
+        if (view.visible) void chat.refresh();
       });
-      const trust = vscode.workspace.onDidGrantWorkspaceTrust(render);
+      const changes = vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration("kernivio.logging"))
+          logStatus(output, snapshot(port));
+      });
+      const trust = vscode.workspace.onDidGrantWorkspaceTrust(
+        () => void chat.resume(),
+      );
       view.onDidDispose(() => {
-        if (refresh === render) {
-          refresh = undefined;
-          pending?.abort();
-        }
+        visibility.dispose();
         binding.dispose();
         changes.dispose();
         trust.dispose();

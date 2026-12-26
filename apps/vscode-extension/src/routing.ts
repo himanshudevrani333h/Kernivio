@@ -1,5 +1,10 @@
 import * as vscode from "vscode";
-import { LocalRouter, Ollama, MiB } from "@kernivio/inference-core";
+import {
+  LocalRouter,
+  Ollama,
+  MiB,
+  type RoutePolicy,
+} from "@kernivio/inference-core";
 import { trusted } from "./context";
 
 const routers = new WeakMap<vscode.ExtensionContext, LocalRouter>();
@@ -9,6 +14,8 @@ export function routing(context: vscode.ExtensionContext) {
   const router = new LocalRouter(new Ollama(), () => {
     if (!trusted()) throw Error("Local trust required");
     return {
+      profile:
+        context.globalState.get<RoutePolicy["profile"]>("kernivio.profile"),
       pin: context.globalState.get<string>("kernivio.pin"),
       timings: context.globalState.get<Record<string, number>>(
         "kernivio.timings",

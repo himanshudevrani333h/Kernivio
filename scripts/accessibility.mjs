@@ -124,10 +124,11 @@ try {
   await read(`
     document.head.appendChild(document.createElement("style")).textContent=${JSON.stringify(css)};
     document.body.innerHTML='<main id="root"></main>';
-    document.querySelector("main").dataset.status=JSON.stringify({trusted:true,logging:false,invalid:false});
     window.events=[];
     window.acquireVsCodeApi=()=>({postMessage:event=>window.events.push(event)});
-    window.state={active:"a",sessions:[{id:"a",title:"Sample"}],labels:["Sample file"],notice:"Ready",
+    const id="382553c4-6ab4-4243-8283-3bc7c83dcdd4";
+    window.state={active:id,sessions:[{id,title:"Sample"}],revision:id,draft:"",mode:"ask",workspace:true,activity:[],
+      runtime:{status:"Connected",selection:"Automatic",count:1,detail:"Synthetic"},labels:["Sample file"],notice:"",
       busy:false,canRetry:false,model:"Synthetic",turns:[{question:"Example",answer:"Example line\\n".repeat(80),labels:[],status:"complete"}]};
     window.update=change=>window.postMessage(Object.assign(state,change),"*");
   `);
@@ -140,18 +141,43 @@ try {
   assert.equal(byRole("log").name.value, "Conversation");
   assert.equal(byRole("textbox").name.value, "Message Kernivio");
   assert.match(byRole("textbox").description.value, /Shift\+Enter/);
-  assert.ok(byRole("status"));
-  for (const label of [
-    "Conversation history",
-    "+ New",
-    "Delete",
-    "Conversation",
-  ]) {
+  await read('update({notice:"Ready"})');
+  await until("document.querySelector(\x27[role=status]\x27)");
+  assert.ok(
+    (await call("Accessibility.getFullAXTree")).nodes.some(
+      (n) => n.role.value === "status",
+    ),
+  );
+  await read('update({notice:""})');
+  await until("!document.querySelector(\x27[role=status]\x27)");
+  for (const label of ["Conversation history", "Delete", "Conversation"]) {
     await press("Tab");
     assert.equal(await focus(), label);
     assert.equal(
       await read("getComputedStyle(document.activeElement).outlineWidth"),
       "2px",
+    );
+  }
+  for (const [width, height] of [
+    [240, 430],
+    [480, 700],
+    [350, 540],
+  ]) {
+    await call("Emulation.setDeviceMetricsOverride", {
+      width,
+      height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await delay(90);
+    assert.ok(
+      await read(`(()=>{
+      const composer=document.querySelector('.composer').getBoundingClientRect();
+      const log=document.querySelector('.thread');
+      return composer.bottom<=innerHeight && composer.bottom>innerHeight-55 && log.scrollHeight>log.clientHeight &&
+        log.getBoundingClientRect().bottom<=composer.top && document.querySelector('.chat').scrollWidth<=innerWidth;
+    })()`),
+      "composer and scrolling thread at " + width,
     );
   }
   const before = await read("document.activeElement.scrollTop");
@@ -179,6 +205,8 @@ try {
   await read("update({busy:false,notice:'Stopped'})");
   await until("document.querySelector('.thread').ariaBusy==='false'");
   assert.equal(await focus(), "Message Kernivio");
+  await read('update({notice:""})');
+  await until("!document.querySelector(\x27[role=status]\x27)");
   await press("Tab", 8);
   assert.equal(await focus(), "Conversation");
   for (const busy of [true, false]) {

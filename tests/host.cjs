@@ -20,7 +20,38 @@ exports.checkHost = async (extensionId) => {
     await require("./native-host.cjs")(api.native);
     return;
   }
-  await vscode.commands.executeCommand("kernivio.status.focus");
+  const agentView =
+    ext.packageJSON.contributes.viewsContainers?.secondarySidebar?.[0];
+  await vscode.commands.executeCommand(
+    agentView ? "kernivio.openAgent" : "kernivio.status.focus",
+  );
+  if (agentView) {
+    assert.equal(agentView.id, "kernivio-agent");
+    assert.deepEqual(Object.keys(ext.packageJSON.contributes.views), [
+      agentView.id,
+    ]);
+    assert.equal(
+      ext.packageJSON.contributes.views[agentView.id][0].id,
+      "kernivio.status",
+    );
+    const commands = await vscode.commands.getCommands();
+    assert.ok(
+      commands.includes("workbench.view.extension.kernivio-agent"),
+      "Secondary Side Bar container was not registered",
+    );
+    for (const name of [
+      "openAgent",
+      "newConversation",
+      "history",
+      "settings",
+      "selectModel",
+      "manageModels",
+      "stopGeneration",
+      "chat",
+    ])
+      assert.ok(commands.includes("kernivio." + name), name);
+  }
+
   for (let i = 0; i < 100; i++) {
     if (ext.isActive && ext.exports.renderCount() > 0) {
       console.log("Sidebar resolved in " + (Date.now() - start) + " ms");
@@ -28,6 +59,7 @@ exports.checkHost = async (extensionId) => {
       assert.ok(
         (await vscode.commands.getCommands()).includes("kernivio.models"),
       );
+      const before = ext.exports.renderCount();
       const probeStart = Date.now();
       const data = await vscode.commands.executeCommand("kernivio.hardware");
       assert.equal(data.host, "local");
@@ -38,7 +70,13 @@ exports.checkHost = async (extensionId) => {
           data.gpus?.length,
           Number(process.env.KERNIVIO_EXPECT_GPUS),
         );
-      assert.ok(ext.exports.renderCount() >= 3);
+      if (agentView)
+        assert.equal(
+          ext.exports.renderCount(),
+          before,
+          "Hardware must not replace the webview",
+        );
+      else assert.ok(ext.exports.renderCount() >= 3);
       console.log(
         "Hardware refreshed in " +
           (Date.now() - probeStart) +
@@ -56,7 +94,10 @@ exports.checkHost = async (extensionId) => {
       if (["1", "offline"].includes(process.env.KERNIVIO_REVIEW_SMOKE))
         await require("./review-host.cjs")(ext.exports.missingReviewModel);
       if (process.env.KERNIVIO_AGENT_SMOKE === "1")
-        await require("./agent-host.cjs")(ext.exports.agent);
+        await require("./agent-host.cjs")(
+          ext.exports.agent,
+          ext.exports.chatTest,
+        );
       if (process.env.KERNIVIO_SYMBOL_SMOKE === "1")
         await require("./symbols-host.cjs")(
           ext.exports.editorSymbols,

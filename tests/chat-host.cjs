@@ -36,7 +36,39 @@ module.exports = async function chatSmoke(test) {
   const original = stats();
   await test.reload();
   assert.equal(stats().answerLength, original.answerLength);
-  await receive({ type: "new" });
+  await receive({
+    type: "draft",
+    id: original.id,
+    mode: "ask",
+    text: "unsent",
+  });
+  await vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
+  await wait(400);
+  await vscode.commands.executeCommand("kernivio.openAgent");
+  await until(
+    () => stats().ready && stats().draftLength === 6,
+    "restored draft",
+  );
+  assert.equal(stats().answerLength, original.answerLength);
+  for (const destinationId of [
+    "workbench.view.explorer",
+    "workbench.view.extension.kernivio-agent",
+  ]) {
+    await vscode.commands.executeCommand("vscode.moveViews", {
+      viewIds: ["kernivio.status"],
+      destinationId,
+    });
+    await vscode.commands.executeCommand("kernivio.openAgent");
+    await wait(450);
+    await until(
+      () => stats().ready && stats().id === original.id,
+      "rebound view",
+    );
+    assert.equal(stats().draftLength, 6);
+    assert.equal(stats().answerLength, original.answerLength);
+  }
+  console.log("Chat draft and transcript after native view moves passed");
+  await vscode.commands.executeCommand("kernivio.newConversation");
   assert.equal(stats().turns, 0);
   await receive({ type: "select", id: original.id });
   assert.equal(stats().turns, 1);
@@ -53,7 +85,7 @@ module.exports = async function chatSmoke(test) {
     () => stats().streaming && stats().answerLength > 0,
     "stop after token",
   );
-  await receive({ type: "stop" });
+  await vscode.commands.executeCommand("kernivio.stopGeneration");
   await response;
   assert.equal(stats().status, "stopped");
   console.log("Chat history, retry and cancellation passed");

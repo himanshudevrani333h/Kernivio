@@ -121,6 +121,8 @@ it("scopes real reads, ignores, links, sensitive files and new destinations", as
   }
   expect(approve).not.toHaveBeenCalled();
 });
+// Match the other real Git fixture. On slower Windows hosts the default
+// 5 s can expire while Git still holds the temporary directory open.
 it("uses real Git plumbing without invoking project commands or returning excluded content", async () => {
   execFileSync(git, ["init", "--quiet"], { cwd: root });
   execFileSync(git, ["-c", "core.autocrlf=false", "add", "math.cjs"], {
@@ -140,7 +142,7 @@ it("uses real Git plumbing without invoking project commands or returning exclud
   expect((await invoke(raw({ tool: "gitStatus" }), signal)).text).toContain(
     "AD math.cjs",
   );
-});
+}, 20000);
 it("performs a real failing test, two file changes, repair, retest and selective rollback", async () => {
   const reviews: Review[] = [];
   const tools = await createTools(

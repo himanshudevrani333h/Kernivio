@@ -4,6 +4,18 @@
 
 Kernivio is a local-first coding assistant for VS Code. This development build supports local chat, inline completions, workspace search and reviewed agent actions.
 
+## Open the agent
+
+Kernivio 0.1.1 requires VS Code 1.106 or later. On 1.100–1.105 keep 0.1.0 until you can update VS Code. Run **Kernivio: Open Agent** from the Command Palette. The K opens in the Secondary Side Bar. The header has actions for a new conversation, history and settings. You can also use **Kernivio: Stop Generation** from the palette.
+
+Upgrading the same Marketplace extension keeps workspace history. If a previous layout still places Kernivio in Explorer, focus the view and use **View: Move View** or drag the view to the other side bar. To restore the default, use **Reset Location** on the view when available. The extension respects your layout.
+
+**Ask** streams a reply. Attach the active file, selection, symbol, diagnostics, a pasted terminal excerpt or one search result with **+**. **Apply…** on a completed code block previews a replacement for your current selection. Check the native diff and choose whether to apply it. The editor stays unsaved.
+
+With a trusted local folder, **Plan** reads, **Edit** proposes changes, **Agent** can propose changes and processes, and **Debug** can propose tests and processes. These modes take a standalone task of up to 512 UTF-8 bytes. Confirm one workspace root. Each change or process needs separate approval. Model output is unverified. See **Kernivio: Show Agent Activity** for tool results.
+
+**Kernivio: Select Model** offers automatic routing, Fast (prefer smaller), Balanced (weigh size, warm state and timings), Advanced (require the larger verified model when available) and compatible installed revisions. A manual pin also applies to inline suggestions. Choose Automatic to clear it. Click the Ollama status to refresh availability or hover for memory details. **Kernivio: Manage Models** opens the existing setup and management flow.
+
 ## Try the extension
 
 After building the VSIX with `pnpm package`, run these commands from the repository root with the VS Code CLI on your PATH.
@@ -13,14 +25,14 @@ code --install-extension ./kernivio-dev.vsix
 code --new-window
 ```
 
-Open a trusted test folder. Use the Command Palette to run **Kernivio: Inspect Hardware**. For AI features, start Ollama and run **Kernivio: Set Up Local AI**, then **Kernivio: Open Local Chat**. The VSIX excludes the runtime and model weights.
+Open a trusted test folder. Use the Command Palette to run **Kernivio: Inspect Hardware**. For AI features, start Ollama and run **Kernivio: Set Up Local AI**, then **Kernivio: Open Agent**. The VSIX excludes the runtime and model weights.
 
 <details>
 <summary>See the sidebar and edit review in VS Code</summary>
 
-Expand **Kernivio** in Explorer to open a conversation, attach context or check local hardware.
+Open **Kernivio** in the Secondary Side Bar and attach context from your editor.
 
-![Kernivio's chat panel beside a sample TypeScript file](apps/vscode-extension/media/sidebar.png)
+![Kernivio in the Secondary Side Bar beside a sample TypeScript file](apps/vscode-extension/media/agent.png)
 
 After renaming an identifier, run **Kernivio: Suggest Next Edit** to preview the next occurrence. Here the proposed change updates `duration` to `minutes`. Press Escape to reject it.
 
@@ -111,7 +123,7 @@ pnpm package
 pnpm smoke
 ```
 
-Packaging rebuilds and writes kernivio-dev.vsix. The smoke runner extracts that archive with tar on Windows or unzip elsewhere, then opens a disposable VS Code profile. Set VSCODE_EXECUTABLE_PATH to an installed Code executable to avoid downloading VS Code; Linux CI uses Xvfb. For manual inspection open Explorer > Kernivio. Toggle the application setting kernivio.logging to see trust-only events in Output > Kernivio.
+Packaging rebuilds and writes kernivio-dev.vsix. The smoke runner extracts that archive with tar on Windows or unzip elsewhere, then opens a disposable VS Code profile. Set VSCODE_EXECUTABLE_PATH to an installed Code executable to avoid downloading VS Code; Linux CI uses Xvfb. For manual inspection run **Kernivio: Open Agent**. Toggle the application setting kernivio.logging to see trust-only events in Output > Kernivio.
 
 ### Check the development package
 
@@ -135,7 +147,7 @@ Read the [extension's privacy and reporting guidance](apps/vscode-extension/READ
 
 ## Hardware diagnostics
 
-Open Explorer > Kernivio and use the pulse icon or run **Kernivio: Inspect Hardware** in a trusted workspace. Run again for a fresh snapshot. The command reads host resources, not project files. A remote snapshot does not describe your local machine. Use `pnpm smoke:hardware` for a standalone check of the current process host. No model installation is needed.
+Run **Kernivio: Inspect Hardware** in a trusted workspace. Run again for a fresh snapshot. The command reads host resources, not project files. A remote snapshot does not describe your local machine. Use `pnpm smoke:hardware` for a standalone check of the current process host. No model installation is needed.
 
 ## Run the local AI test
 
@@ -171,7 +183,7 @@ Results cover supported saved text files in non-overlapping roots. The index ski
 
 ## Local chat and selection edits
 
-Start Ollama, then run **Kernivio: Open Local Chat** or expand Kernivio in Explorer. Set up a verified model with **Kernivio: Set Up Local AI** if needed. Enter sends; Shift+Enter inserts a line. Use Stop during streaming, Retry for the last request, or + New to start another conversation. Choose a saved conversation from the history list. Delete asks for confirmation.
+Start Ollama, then run **Kernivio: Open Agent**. Set up a verified model with **Kernivio: Set Up Local AI** if needed. Enter sends. Shift+Enter inserts a line. Use Stop during streaming, Retry for the last request, or New Conversation to start another conversation. Choose a saved conversation from the history list. Delete asks for confirmation.
 
 **+ Context** attaches a snapshot of the current selection, active file (excerpt for longer files), a symbol from the active editor, diagnostics or a terminal excerpt you paste. Remove a chip before sending to exclude it. Small models have a limited input budget; shorten large selections. Attachments are not refreshed automatically. After a reload, reattach source to ask again.
 

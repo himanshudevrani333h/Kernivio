@@ -1,19 +1,22 @@
 import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 import {
-  action,
   ChatError,
   Conversations,
   fresh,
   messages,
   type Attachment,
   type Store,
-  type View,
 } from "@kernivio/chat-engine";
 import { InferenceError, type ChatMessage } from "@kernivio/inference-core";
 import { capture, target, checkFile, bounded, safe, trusted } from "./context";
 import { Proposals } from "./proposals";
 import { routing } from "./routing";
+import { modelPicker } from "./modelPicker";
+import { request, sections, type Mode, type Panel } from "./panel";
+import { workspaceTask } from "./workspaceTask";
+import type { registerAgent } from "./agent";
+import type { registerSearch } from "./search";
 
 const instructions = {
   explain: "Explain this code and its assumptions.",
@@ -27,6 +30,8 @@ type Operation = keyof typeof instructions | "inlineChat" | "edit";
 export function registerChat(
   context: vscode.ExtensionContext,
   modelsBusy: () => boolean,
+  workspace: Pick<ReturnType<typeof registerAgent>, "runPanel"> &
+    Pick<ReturnType<typeof registerSearch>, "excerpt">,
 ) {
   const provider = routing(context);
   const proposals = new Proposals();
@@ -60,6 +65,34 @@ export function registerChat(
     modelName = "",
     ready = false;
   let streaming = false;
+  let revision = randomUUID();
+  const drafts = new Map<string, { text: string; mode: Mode }>();
+  let activity: string[] = [];
+  const picker = modelPicker(context, publish);
+  const refresh = () => (web && ready ? picker.refresh() : undefined);
+  const settings = () =>
+    vscode.commands.executeCommand(
+      "workbench.action.openSettings",
+      "@ext:" + context.extension.id,
+    );
+  const open = () => vscode.commands.executeCommand("kernivio.status.focus");
+  function begin(c: Conversations, clearDraft = true) {
+    revision = randomUUID();
+    activity = [];
+    modelName = "";
+    if (clearDraft) {
+      const draft = drafts.get(c.data.active);
+      if (draft) drafts.set(c.data.active, { ...draft, text: "" });
+    }
+    streaming = true;
+  }
+  function progress(text: string) {
+    activity = [...activity, text.slice(0, 240)].slice(-20);
+    publish();
+  }
+  function stop() {
+    if (streaming) active?.abort();
+  }
   let updates = 0;
   let lastPublish = 0;
   const load = async () => {
@@ -92,7 +125,14 @@ export function registerChat(
   function publish() {
     if (!web || !ready) return;
     const c = trusted() ? chat : undefined;
-    const state: View = {
+    const draft = c ? drafts.get(c.data.active) : undefined;
+    const state: Panel = {
+      revision,
+      mode: draft?.mode ?? "ask",
+      draft: draft?.text ?? "",
+      workspace: !!c && !!vscode.workspace.workspaceFolders?.length,
+      runtime: picker.read(),
+      activity: c ? activity : [],
       active: c?.data.active ?? "",
       sessions:
         c?.data.sessions.map((s) => ({
@@ -103,7 +143,7 @@ export function registerChat(
       labels: c ? attached.map((a) => a.label) : [],
       busy: streaming,
       notice: trusted() ? notice : "Open a trusted local window to chat.",
-      model: modelName,
+      model: c ? modelName : "",
       canRetry: !!c?.retry(),
     };
     void web.postMessage(state);
@@ -116,6 +156,7 @@ export function registerChat(
   ) {
     return provider.chat(task, input, signal, emit, undefined, (route) => {
       modelName = route.model.name;
+      publish();
     });
   }
   async function run(
@@ -136,7 +177,16 @@ export function registerChat(
     try {
       loading ??= load();
       chat = await loading;
-      await work(chat, controller.signal);
+      const previous = chat.data.active;
+      try {
+        await work(chat, controller.signal);
+      } finally {
+        if (previous !== chat.data.active) {
+          revision = randomUUID();
+          activity = [];
+          modelName = "";
+        }
+      }
     } catch (error) {
       if (!chat) loading = undefined;
       notice = controller.signal.aborted
@@ -147,6 +197,7 @@ export function registerChat(
       if (inline) void vscode.window.showWarningMessage(notice);
     } finally {
       active = undefined;
+      if (streaming) void refresh();
       streaming = false;
       publish();
     }
@@ -159,7 +210,7 @@ export function registerChat(
     retry = false,
   ) {
     safe(question);
-    streaming = true;
+    let started = false;
     await c.send(
       question,
       items,
@@ -167,6 +218,10 @@ export function registerChat(
       signal,
       (input, emit) => generate(input, signal, emit),
       () => {
+        if (!started) {
+          begin(c, items === attached && !retry);
+          started = true;
+        }
         updates++;
         if (attached === items) attached = [];
         if (!c.session.turns.at(-1)?.answer || Date.now() - lastPublish >= 50) {
@@ -178,28 +233,109 @@ export function registerChat(
     if (signal.aborted) notice = "Stopped.";
   }
   async function receive(raw: unknown) {
-    const parsed = action.safeParse(raw);
+    const parsed = request.safeParse(raw);
     if (!parsed.success) return;
     const a = parsed.data;
+    if (a.type === "settings") {
+      await settings();
+      return;
+    }
+    if (a.type === "draft") {
+      if (trusted() && chat?.data.active === a.id && !streaming)
+        drafts.set(a.id, { text: a.text, mode: a.mode });
+      return;
+    }
     if (a.type === "ready") {
       ready = true;
+      void refresh();
       if (chat || active || !trusted()) {
         publish();
         return;
       }
     }
-    if (a.type === "stop") {
-      if (streaming) active?.abort();
+    if (a.type === "stop") return stop();
+    if (!trusted()) return;
+    if (a.type === "refresh") {
+      await refresh();
+      return;
+    }
+    if (a.type === "hardware" || a.type === "models" || a.type === "activity") {
+      await vscode.commands.executeCommand(
+        a.type === "models"
+          ? "kernivio.manageModels"
+          : a.type === "hardware"
+            ? "kernivio.hardware"
+            : "kernivio.activity",
+      );
+      return;
+    }
+    if (a.type === "choose") {
+      if (!active && !modelsBusy()) await picker.choose();
       return;
     }
     await run(async (c, signal) => {
       switch (a.type) {
         case "ready":
           break;
+        case "task": {
+          if (attached.length)
+            throw new ChatError(
+              "Send attachments in Ask or remove them first.",
+            );
+          await workspaceTask(
+            c,
+            a.mode,
+            a.text,
+            workspace.runPanel,
+            signal,
+            () => {
+              begin(c);
+              progress("Planning locally…");
+            },
+            progress,
+            (name) => {
+              modelName = name;
+              publish();
+            },
+          );
+          break;
+        }
+        case "copy":
+        case "apply": {
+          const turn = c.session.turns[a.turn];
+          if (a.revision !== revision || turn?.status !== "complete")
+            throw new ChatError(
+              "Response changed. Choose a completed code block.",
+            );
+          const block = sections(turn.answer)[a.block];
+          if (!block?.closed || !block.body.trim())
+            throw new ChatError("Incomplete code block.");
+          if (a.type === "copy") {
+            await vscode.env.clipboard.writeText(block.body);
+            notice = "Code copied.";
+          } else {
+            const snapshot = target();
+            await checkFile(snapshot.doc);
+            const applied = await proposals.review(
+              snapshot,
+              block.body,
+              false,
+              true,
+            );
+            notice = applied
+              ? "Selection updated. Undo in the editor to revert."
+              : "Edit rejected.";
+          }
+          break;
+        }
+        case "workspace":
         case "attach": {
           if (attached.length >= 5)
             throw new ChatError("Remove an attachment first.");
-          const item = await capture(a.kind);
+          const item =
+            a.type === "attach"
+              ? await capture(a.kind)
+              : await workspace.excerpt(signal);
           if (item) attached.push(item);
           break;
         }
@@ -242,6 +378,7 @@ export function registerChat(
             ))
           )
             break;
+          drafts.delete(c.data.active);
           c.forgetRetry();
           c.data.sessions = c.data.sessions.filter(
             (s) => s.id !== c.data.active,
@@ -254,6 +391,26 @@ export function registerChat(
           break;
         }
       }
+    });
+  }
+  async function history() {
+    await open();
+    await run(async (c) => {
+      const chosen = await vscode.window.showQuickPick(
+        c.data.sessions.map((session) => ({
+          label: session.turns[0]?.question.slice(0, 80) || "New conversation",
+          id: session.id,
+          description: session.id === c.data.active ? "Current" : "",
+        })),
+        { title: "Kernivio · Conversation history" },
+      );
+      if (!chosen || chosen.id === c.data.active || !trusted()) return;
+      c.data.active = chosen.id;
+      attached = [];
+      activity = [];
+      modelName = "";
+      revision = randomUUID();
+      await c.save();
     });
   }
   async function inline(op: Operation) {
@@ -335,9 +492,22 @@ export function registerChat(
       "kernivio-diff",
       proposals,
     ),
-    vscode.commands.registerCommand("kernivio.chat", () =>
-      vscode.commands.executeCommand("kernivio.status.focus"),
+    vscode.commands.registerCommand("kernivio.chat", open),
+    vscode.commands.registerCommand("kernivio.openAgent", open),
+    vscode.commands.registerCommand("kernivio.newConversation", async () => {
+      await receive({ type: "new" });
+      await open();
+    }),
+    vscode.commands.registerCommand("kernivio.history", history),
+    vscode.commands.registerCommand("kernivio.settings", settings),
+    vscode.commands.registerCommand("kernivio.selectModel", () =>
+      receive({ type: "choose" }),
     ),
+    vscode.commands.registerCommand("kernivio.stopGeneration", stop),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      attached = [];
+      publish();
+    }),
     ...(
       [...Object.keys(instructions), "edit", "inlineChat"] as Operation[]
     ).map((op) =>
@@ -348,6 +518,8 @@ export function registerChat(
   return {
     busy: () => !!active,
     proposals,
+    refresh,
+    resume: () => receive({ type: "ready" }),
     bind(view: vscode.Webview) {
       web = view;
       ready = false;
@@ -365,6 +537,10 @@ export function registerChat(
         ? {
             receive,
             stats: () => ({
+              draftLength: chat
+                ? drafts.get(chat.data.active)?.text.length
+                : undefined,
+              activity: activity.length,
               labels: attached.length,
               id: chat?.data.active,
               ready,

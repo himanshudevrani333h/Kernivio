@@ -23,6 +23,39 @@ const tight = { ...ample, free: 1100 * MiB };
 const signal = new AbortController().signal;
 const input: ChatMessage[] = [{ role: "user", content: "fixture" }];
 const quiet = () => {};
+it("offers real performance profiles without relaxing pin, revision or RAM limits", () => {
+  const warm = { ...state, running: [large] };
+  expect(
+    rankLocal("agent", 100, warm, ample, { profile: "fast" })[0]?.model,
+  ).toBe(small);
+  expect(
+    rankLocal("chat", 100, state, ample, { profile: "balanced" })[0]?.model,
+  ).toBe(large);
+  expect(
+    rankLocal("chat", 100, state, ample, {
+      profile: "balanced",
+      timings: { [small.digest]: 20 },
+    })[0]?.model,
+  ).toBe(small);
+  expect(rankLocal("chat", 100, state, tight, { profile: "advanced" })).toEqual(
+    [],
+  );
+  expect(
+    rankLocal(
+      "chat",
+      100,
+      { ...state, installed: [small, { ...large, digest: "changed" }] },
+      ample,
+      { profile: "advanced" },
+    ),
+  ).toEqual([]);
+  expect(
+    rankLocal("chat", 100, state, ample, {
+      pin: small.digest,
+      profile: "advanced",
+    })[0]?.model,
+  ).toBe(small);
+});
 it("reports rejected capacity with no prompt text and blocks missing pins before generation", async () => {
   const client = {
     inspect: async () => state,

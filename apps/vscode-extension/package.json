@@ -3,7 +3,7 @@
   "displayName": "Kernivio",
   "description": "Chat with local models, get inline code suggestions, search your workspace and review edits before applying them.",
   "publisher": "kernivio-dev",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "private": true,
   "preview": true,
@@ -33,7 +33,7 @@
     "url": "https://github.com/himanshudevrani333h/Kernivio/issues"
   },
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.106.0"
   },
   "main": "./dist/extension.js",
   "capabilities": {
@@ -43,11 +43,12 @@
   },
   "contributes": {
     "views": {
-      "explorer": [
+      "kernivio-agent": [
         {
           "type": "webview",
           "id": "kernivio.status",
-          "name": "Kernivio"
+          "name": "Kernivio",
+          "icon": "media/agent.svg"
         }
       ]
     },
@@ -251,19 +252,89 @@
         "command": "kernivio.edit",
         "title": "Kernivio: Edit Selection with Instructions",
         "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "kernivio.openAgent",
+        "title": "Kernivio: Open Agent",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "kernivio.newConversation",
+        "title": "Kernivio: New Conversation",
+        "icon": "$(add)",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.history",
+        "title": "Kernivio: Show Conversation History",
+        "icon": "$(history)",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.selectModel",
+        "title": "Kernivio: Select Model",
+        "icon": "$(hubot)",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.manageModels",
+        "title": "Kernivio: Manage Models",
+        "icon": "$(server)",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.settings",
+        "title": "Kernivio: Open Settings",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "kernivio.stopGeneration",
+        "title": "Kernivio: Stop Generation",
+        "icon": "$(debug-stop)",
+        "enablement": "isWorkspaceTrusted && !remoteName"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "kernivio.hardware",
+          "command": "kernivio.newConversation",
           "when": "view == kernivio.status",
-          "group": "navigation"
+          "group": "navigation@1"
         },
         {
-          "command": "kernivio.models",
+          "command": "kernivio.history",
           "when": "view == kernivio.status",
-          "group": "navigation"
+          "group": "navigation@2"
+        },
+        {
+          "command": "kernivio.settings",
+          "when": "view == kernivio.status",
+          "group": "navigation@3"
+        },
+        {
+          "command": "kernivio.selectModel",
+          "when": "view == kernivio.status",
+          "group": "kernivio@4"
+        },
+        {
+          "command": "kernivio.manageModels",
+          "when": "view == kernivio.status",
+          "group": "kernivio@5"
+        },
+        {
+          "command": "kernivio.hardware",
+          "when": "view == kernivio.status",
+          "group": "kernivio@6"
+        },
+        {
+          "command": "kernivio.activity",
+          "when": "view == kernivio.status",
+          "group": "kernivio@7"
+        },
+        {
+          "command": "kernivio.stopGeneration",
+          "when": "view == kernivio.status",
+          "group": "kernivio@8"
         }
       ],
       "editor/context": [
@@ -301,6 +372,15 @@
           "command": "kernivio.edit",
           "when": "editorHasSelection && isWorkspaceTrusted",
           "group": "kernivio"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "kernivio-agent",
+          "title": "Kernivio",
+          "icon": "media/agent.svg"
         }
       ]
     }

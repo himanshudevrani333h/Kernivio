@@ -24,6 +24,7 @@ async function disk(home: number | null) {
 export function registerModels(
   context: vscode.ExtensionContext,
   chatBusy: () => boolean,
+  refresh: () => void,
 ) {
   const provider = new Ollama();
   const stream = new LocalResponse();
@@ -261,6 +262,7 @@ export function registerModels(
       if (!action) return "cancelled";
       if (action === "Benchmark") return await benchmark();
       if (action !== "Stream test response") {
+        await context.globalState.update("kernivio.profile", undefined);
         await context.globalState.update(
           "kernivio.pin",
           action === "Clear pin" ? undefined : model.digest,
@@ -294,6 +296,7 @@ export function registerModels(
       return signal.aborted ? "cancelled" : "failed";
     } finally {
       active = undefined;
+      refresh();
     }
   }
   context.subscriptions.push(
@@ -303,6 +306,7 @@ export function registerModels(
       stream,
     ),
     vscode.commands.registerCommand("kernivio.models", setup),
+    vscode.commands.registerCommand("kernivio.manageModels", setup),
     { dispose: () => active?.abort() },
   );
   return () => active !== undefined;

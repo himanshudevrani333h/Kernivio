@@ -2,22 +2,30 @@
 
 Ask questions about selected code, get inline suggestions and review proposed changes in a diff. Kernivio runs coding models on your computer through [Ollama](https://ollama.com/download). No account or API key is required.
 
-Use VS Code 1.100 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model, installed separately. Once a supported model is verified, you can use it offline.
+Use VS Code 1.106 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model, installed separately. Once a supported model is verified, you can use it offline.
 
-![Kernivio in Explorer beside a sample TypeScript file](https://raw.githubusercontent.com/himanshudevrani333h/Kernivio/29040b911126338f23bd409ade655632bf58e127/apps/vscode-extension/media/sidebar.png)
+## Open the agent
+
+Run **Kernivio: Open Agent** from the Command Palette. Kernivio has its own Secondary Side Bar. Start a conversation with **+** in the title bar, browse history or open settings. VS Code remembers where you move a view. If it opens in Explorer after an upgrade, run **View: Move View** and choose Kernivio and a destination. On VS Code 1.100–1.105, stay on Kernivio 0.1.0 until you update the editor.
+
+**Ask** streams replies. Use **+** inside the composer to attach a selection, active file, symbol, diagnostic, pasted excerpt or one workspace search result. Enter sends and Shift+Enter adds a line. Use **Apply…** on a complete code block to preview a replacement for your current selection. The native diff asks for approval.
+
+With a trusted local folder, choose **Plan** for read-only tasks, **Edit** for reviewed changes, **Agent** for reviewed changes and processes, or **Debug** for diagnostics and reviewed tests. These modes start a separate task with the current prompt, up to 512 UTF-8 bytes. Review the chosen workspace before continuing. Check **Kernivio: Show Agent Activity** for tool results.
+
+**Kernivio: Select Model** offers Automatic, Fast, Balanced, Advanced and manual pins according to installed models and free memory. Advanced requires the larger verified model. Select Automatic to clear a pin. These choices also affect autocomplete. Select the Ollama status to refresh it or hover to see the memory snapshot. Use **Kernivio: Manage Models** for installation and testing.
 
 ## First session
 
 1. Open the Command Palette and run **Kernivio: Inspect Hardware**. For a model-free first search, run **Kernivio: Search Workspace** and choose **Keywords**.
 2. For chat and suggestions, start [Ollama](https://ollama.com/download) on 127.0.0.1:11434 and run **Kernivio: Set Up Local AI**. Select an eligible coding model. Review the size and license before approving a download. Existing verified models can be reused offline.
-3. Choose **Use model** if prompted and then **Stream test response**. The result opens in a read-only editor. Open **Kernivio: Open Local Chat** to start a conversation.
+3. Choose **Use model** if prompted and then **Stream test response**. The result opens in a read-only editor. Run **Kernivio: Open Agent** to start a conversation.
 4. Type inside a function and press Tab to accept an inline suggestion. To turn suggestions off, disable **Kernivio › Autocomplete: Enabled** in Settings.
 
 If a model is unavailable, check that Ollama is running locally, close memory-intensive applications and retry setup. Small models can give incorrect answers. Review generated code and run your tests.
 
 ## Try it in your editor
 
-- **Understand code.** Select a function, right-click and choose **Kernivio: Explain Selection**. Follow up in the Kernivio view in Explorer.
+- **Understand code.** Select a function, right-click and choose **Kernivio: Explain Selection**. Follow up in the agent view.
 - **Review a proposed edit.** Select a short block and choose **Kernivio: Refactor Selection**. Inspect the diff, then apply the change or press Escape to leave the selection alone.
 - **Check your work.** Run **Kernivio: Review Staged Changes** to get feedback on excerpts from your staged files. You control what gets committed.
 

@@ -64,6 +64,7 @@ try {
     "CHANGELOG.md",
     "LICENSE.txt",
     "media/kernivio.png",
+    "media/agent.svg",
     "build-search.mjs",
     "build-extension.mjs",
     "notices.mjs",

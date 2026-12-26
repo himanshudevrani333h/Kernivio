@@ -21,12 +21,18 @@ import {
 } from "@kernivio/chat-engine";
 import type { registerSearch } from "./search";
 
+export interface PanelRun {
+  signal: AbortSignal;
+  message: (kind: "plan" | "answer", text: string) => void;
+  progress: (text: string) => void;
+  model: (name: string) => void;
+}
 type Session = Awaited<ReturnType<typeof createTools>>;
 const modes: Mode[] = ["ask", "plan", "edit", "agent", "debug"];
 
 export function registerAgent(
   context: vscode.ExtensionContext,
-  busy: () => boolean,
+  busy: (fromPanel?: boolean) => boolean,
   lookup: ReturnType<typeof registerSearch>["lookup"],
 ) {
   const logs: string[] = [];
@@ -169,7 +175,7 @@ export function registerAgent(
         ),
     });
   }
-  async function model(signal: AbortSignal): Promise<Decide> {
+  async function model(signal: AbortSignal, panel?: PanelRun): Promise<Decide> {
     signal.throwIfAborted();
     const provider = routing(context);
     let last = "";
@@ -188,6 +194,7 @@ export function registerAgent(
         (route) => {
           if (route.model.name !== last) {
             last = route.model.name;
+            panel?.model(last);
             log("Local model: " + last);
           }
         },
@@ -201,10 +208,11 @@ export function registerAgent(
     index: number,
     task: string,
     fixture?: Decide,
+    panel?: PanelRun,
   ) {
     if (
       active ||
-      busy() ||
+      busy(!!panel) ||
       !trusted() ||
       !modes.includes(mode) ||
       sensitive.test(task)
@@ -214,6 +222,8 @@ export function registerAgent(
       throw Error("Checkpoint capacity");
     const controller = new AbortController();
     active = controller;
+    const cancelPanel = () => controller.abort();
+    panel?.signal.addEventListener("abort", cancelPanel, { once: true });
     let tools: Session | undefined;
     try {
       log(
@@ -223,7 +233,8 @@ export function registerAgent(
           new Date().toLocaleTimeString() +
           " ━━",
       );
-      await show();
+      panel?.signal.throwIfAborted();
+      if (!panel) await show();
       return await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
@@ -237,14 +248,24 @@ export function registerAgent(
           try {
             const session = await createSession(mode, index);
             tools = session;
-            const decide = fixture ?? (await model(controller.signal));
+            const decide = fixture ?? (await model(controller.signal, panel));
             return await runAgent({
               mode,
               task,
               signal: controller.signal,
               decide,
+              ...(panel ? { onMessage: panel.message } : {}),
               invoke: async (raw, signal) => {
+                panel?.progress("Checking tool request and permissions…");
                 const outcome = await session.invoke(raw, signal);
+                panel?.progress(
+                  outcome.tool +
+                    " · " +
+                    outcome.status +
+                    (outcome.exit === undefined
+                      ? ""
+                      : " · exit " + outcome.exit),
+                );
                 if (outcome.status === "executed")
                   log(
                     "Process output (untrusted): " +
@@ -271,7 +292,8 @@ export function registerAgent(
         );
       }
       active = undefined;
-      if (trusted()) await show();
+      panel?.signal.removeEventListener("abort", cancelPanel);
+      if (!panel && trusted()) await show();
     }
   }
   const presetKey = "kernivio.agentPresets.v1";
@@ -487,6 +509,12 @@ export function registerAgent(
   );
   return {
     busy: () => !!active,
+    runPanel: (
+      mode: Exclude<Mode, "ask">,
+      index: number,
+      task: string,
+      panel: PanelRun,
+    ) => start(mode, index, task, undefined, panel),
     test:
       context.extensionMode === vscode.ExtensionMode.Test
         ? {

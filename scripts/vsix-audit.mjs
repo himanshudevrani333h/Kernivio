@@ -51,6 +51,7 @@ const files = [
   "readme.md",
   "LICENSE.txt",
   icon,
+  "media/agent.svg",
   "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",
@@ -159,7 +160,17 @@ export async function inspectVsix(path, previousSha, marketplace = false) {
   const release = marketplace && !rehearsal;
   if (!release && entries.has(changelog))
     throw Error("Unexpected changelog in preview");
+  const beforeSidebar =
+    previous && /^(?:0\.0\.[1-5]|0\.1\.0)$/.test(pkg.version);
+  const mask = "extension/media/agent.svg";
+  if (
+    beforeSidebar
+      ? entries.has(mask)
+      : !entries.get(mask)?.equals(inputBytes("media/agent.svg", false))
+  )
+    throw Error("Missing required or unexpected workbench icon");
   for (const file of allowed) {
+    if (beforeSidebar && file === mask) continue;
     if (!release && file === changelog) continue;
     if (legacy && file === "extension/dist/third-party-notices.txt") continue;
     if (beforeMit && file === "extension/LICENSE.txt") continue;

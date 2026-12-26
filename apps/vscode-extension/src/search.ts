@@ -4,7 +4,8 @@ import { createHash } from "node:crypto";
 import { workspaceFiles } from "@kernivio/codebase-indexer";
 import { sensitive } from "@kernivio/autocomplete-engine";
 import { editorSymbols } from "./symbols";
-import { trusted, checkFile } from "./context";
+import { ChatError } from "@kernivio/chat-engine";
+import { trusted, checkFile, safe, bounded } from "./context";
 import { routing } from "./routing";
 
 type Mode = "keywords" | "symbols" | "hybrid";
@@ -149,7 +150,7 @@ export function registerSearch(
       if (idle !== worker) await worker.terminate();
     }
   }
-  async function openResult(result: Result, signal: AbortSignal) {
+  async function resolveResult(result: Result, signal: AbortSignal) {
     const folders = vscode.workspace.workspaceFolders;
     if (!trusted() || !folders?.length) throw Error("stale");
     const { root, path, digest, offset, line } = result;
@@ -170,6 +171,10 @@ export function registerSearch(
     const at = offset
       ? doc.positionAt(offset)
       : new vscode.Position(line - 1, 0);
+    return { doc, at };
+  }
+  async function openResult(result: Result, signal: AbortSignal) {
+    const { doc, at } = await resolveResult(result, signal);
     await vscode.window.showTextDocument(doc, {
       selection: new vscode.Range(at, at),
     });
@@ -280,5 +285,49 @@ export function registerSearch(
     vscode.workspace.onDidChangeWorkspaceFolders(cancel),
     { dispose: cancel },
   );
-  return { busy: () => !!active, lookup, openResult };
+  return {
+    busy: () => !!active,
+    lookup,
+    openResult,
+    async excerpt(signal: AbortSignal) {
+      const query = await vscode.window.showInputBox({
+        title: "Attach workspace context",
+        prompt: "Search saved files by keyword, then choose one excerpt",
+        validateInput: (text) =>
+          !text.trim() || Buffer.byteLength(text) > 240 || sensitive.test(text)
+            ? "Enter up to 240 bytes without credentials."
+            : undefined,
+      });
+      if (!query || !trusted() || signal.aborted) return;
+      const results = await lookup("keywords", query, signal);
+      if (!results.length)
+        throw new ChatError("No matching saved files found.");
+      const pick = await vscode.window.showQuickPick(
+        results.map((result) => ({
+          label: result.label,
+          description:
+            vscode.workspace.workspaceFolders?.[result.root]?.name +
+            " / " +
+            result.path,
+          result,
+        })),
+        { title: "Attach an excerpt around the match (up to 900 characters)" },
+      );
+      if (!pick || signal.aborted || !trusted()) return;
+      const { doc, at } = await resolveResult(pick.result, signal);
+      const start = doc.positionAt(Math.max(0, doc.offsetAt(at) - 350));
+      const end = doc.positionAt(doc.offsetAt(start) + 900);
+      return {
+        label: safe(
+          "Workspace / " +
+            pick.result.path.slice(-120) +
+            " · L" +
+            (start.line + 1) +
+            "–" +
+            (end.line + 1),
+        ),
+        body: bounded(doc, new vscode.Range(start, end)),
+      };
+    },
+  };
 }

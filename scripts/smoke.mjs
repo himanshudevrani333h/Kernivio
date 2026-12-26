@@ -20,6 +20,7 @@ for (const file of [
   "package.json",
   "LICENSE.txt",
   "media/kernivio.png",
+  "media/agent.svg",
   "mcp-local.mjs",
   "dist/extension.js",
   "dist/search-worker.mjs",

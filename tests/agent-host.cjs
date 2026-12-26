@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const vscode = require("vscode");
 const { setTimeout: wait } = require("node:timers/promises");
-module.exports = async function verify(agent) {
+module.exports = async function verify(agent, chat) {
   const root = vscode.workspace.workspaceFolders[0].uri;
   const file = (name) => vscode.Uri.joinPath(root, name);
   const read = async (name) =>
@@ -57,6 +57,46 @@ module.exports = async function verify(agent) {
       const call = calls[turn.step - 1];
       return JSON.stringify(call ? { root: 0, ...call } : { answer: "end" });
     });
+  // Exercise the adapter that reports progress in the panel. The test
+  // uses fixed decisions. Real tool dispatch still runs the file policy.
+  const events = [];
+  const report = await agent.start(
+    "plan",
+    0,
+    "read a fixture",
+    async (turn) =>
+      JSON.stringify(
+        turn.step === 0
+          ? { plan: "Read math" }
+          : turn.step === 1
+            ? { root: 0, tool: "read", path: "math.cjs" }
+            : { answer: "Finished" },
+      ),
+    {
+      signal: new AbortController().signal,
+      message: (kind) => events.push(kind),
+      progress: (text) => events.push(text),
+      model: () => {},
+    },
+  );
+  assert.equal(report.reason, "finished");
+  assert.ok(
+    events.includes("plan") &&
+      events.includes("answer") &&
+      events.some((text) => text.includes("read") && text.includes("observed")),
+  );
+  assert.ok(!events.some((text) => text.includes("module.exports")));
+  const initial = chat.stats();
+  const cancel = chat.receive({
+    type: "task",
+    mode: "edit",
+    text: "Do not execute",
+  });
+  await wait(850);
+  await vscode.commands.executeCommand("quickInput.accept");
+  await cancel;
+  assert.equal(chat.stats().turns, initial.turns);
+  console.log("Panel progress and task cancellation passed");
   const patch = {
     tool: "patch",
     path: "math.cjs",
@@ -102,6 +142,14 @@ module.exports = async function verify(agent) {
   assert.equal(agent.count(), 2);
   const activity = vscode.window.activeTextEditor.document;
   assert.equal(activity.uri.scheme, "kernivio-agent");
+  // The editor applies virtual document updates asynchronously after the
+  // tool runner settles. Wait for the actual completed result in the editor.
+  for (
+    let i = 0;
+    i < 100 && !activity.getText().includes("test executed exit 0");
+    i++
+  )
+    await wait(50);
   assert.match(activity.getText(), /test executed exit 1/);
   assert.match(activity.getText(), /test executed exit 0/);
   assert.equal(

@@ -165,6 +165,7 @@ export interface RunOptions {
   decide: Decide;
   invoke: Invoke;
   activity: (message: string) => void;
+  onMessage?: (kind: "plan" | "answer", text: string) => void;
   signal: AbortSignal;
 }
 export async function runAgent(options: RunOptions) {
@@ -237,6 +238,7 @@ export async function runAgent(options: RunOptions) {
         const parsed = plan.safeParse(input);
         if (!parsed.success) return stop("invalid");
         turn.plan = bounded(parsed.data.plan);
+        options.onMessage?.("plan", turn.plan);
         activity("Model plan (untrusted): " + turn.plan);
         continue;
       }
@@ -265,6 +267,7 @@ export async function runAgent(options: RunOptions) {
       }
       const end = finish.safeParse(input);
       if (end.success) {
+        options.onMessage?.("answer", bounded(end.data.answer));
         activity("Model answer (unverified): " + bounded(end.data.answer));
         return stop(failedTest || unresolved ? "failed" : "finished");
       }

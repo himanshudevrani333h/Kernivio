@@ -83,6 +83,7 @@ export class InferenceQueue {
   }
 }
 export interface RoutePolicy {
+  profile?: "fast" | "balanced" | "advanced" | undefined;
   pin?: string | undefined;
   timings?: Readonly<Record<string, number>>;
 }
@@ -125,9 +126,11 @@ export function rankLocal(
     free / total < 0.1 ? "high" : free / total < 0.2 ? "elevated" : "low";
   const required = inputBytes + (task === "completion" ? 192 : 512);
   const options: Route[] = [];
+  const profile = policy.pin === undefined ? policy.profile : undefined;
   for (const model of registry) {
     if (
       (policy.pin !== undefined && model.digest !== policy.pin) ||
+      (profile === "advanced" && model !== registry[1]) ||
       !available(model, inventory.installed) ||
       !model.capabilities[task === "completion" ? "fim" : "chat"]
     )
@@ -157,17 +160,25 @@ export function rankLocal(
     const speed = latencyMs === null ? 0 : Math.min(4, 4000 / latencyMs);
     const large = model === registry[1];
     const preference =
-      task === "completion" || pressure !== "low"
+      profile === "fast"
         ? large
           ? 0
-          : 4
-        : task === "chat"
-          ? large
-            ? 0
-            : 1
-          : large
-            ? 4
-            : 0;
+          : 10
+        : profile === "balanced"
+          ? large && pressure === "low"
+            ? 2
+            : 0
+          : task === "completion" || pressure !== "low"
+            ? large
+              ? 0
+              : 4
+            : task === "chat"
+              ? large
+                ? 0
+                : 1
+              : large
+                ? 4
+                : 0;
     // At low pressure, task preference alone should not force a cold reload.
     const warmBonus = pressure === "low" ? 5 : 3;
     const score = preference + (warm ? warmBonus : 0) + speed;
@@ -234,7 +245,7 @@ export class LocalRouter {
       bytes,
       state,
       memory,
-      { pin: lock ?? policy.pin, timings },
+      { pin: lock ?? policy.pin, timings, profile: policy.profile },
       retry,
     )[0];
     if (!route) {

@@ -165,7 +165,7 @@ for (const [stage, path, pkg] of stages) {
       marker,
       extensions,
       extensionId: expectedId,
-      release: marketplace && stage !== "rollback",
+      release: marketplace && (stage !== "rollback" || pkg.version === "0.1.0"),
       version: pkg.version,
       main: pkg.main,
       icon: pkg.icon,

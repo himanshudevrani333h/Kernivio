@@ -61,6 +61,13 @@ async function fixture(change: string, marketplace = false) {
         ? "bad"
         : await readFile(join(app, manifest.icon)),
     );
+  if (!beforeIcon && change !== "no-mask")
+    add(
+      "extension/media/agent.svg",
+      change === "bad-mask"
+        ? "bad"
+        : await readFile(join(app, "media/agent.svg")),
+    );
   if (change !== "legacy" && change !== "no-license")
     add(
       "extension/LICENSE.txt",
@@ -133,6 +140,8 @@ it.each([
   "public",
   "no-license",
   "changed-license",
+  "no-mask",
+  "bad-mask",
   "missing-icon",
   "changed-icon",
   "icon-path",
@@ -148,7 +157,7 @@ it("rejects a wrong rollback digest and changed development payloads", async () 
   const { file, sha } = await fixture("changed");
   await expect(inspectVsix(file, sha)).resolves.toMatchObject({
     version: manifest.version,
-    entries: 16,
+    entries: 17,
   });
   await expect(inspectVsix(file, "0".repeat(64))).rejects.toThrow(/checksum/);
   await expect(inspectVsix(file)).rejects.toThrow(
@@ -193,7 +202,7 @@ it("keeps the two extension identities and package layouts separate", async () =
   const preview = await fixture("normal");
   await expect(
     inspectVsix(release.file, release.sha, true),
-  ).resolves.toMatchObject({ version: manifest.version, entries: 17 });
+  ).resolves.toMatchObject({ version: manifest.version, entries: 18 });
   await expect(inspectVsix(release.file, release.sha)).rejects.toThrow(
     /Unexpected/,
   );
@@ -239,7 +248,9 @@ it("ships the current release notes and pinned HTTPS screenshots", async () => {
     readme.matchAll(/!\[[^\]]+\]\(([^)]+)\)/g),
     (m) => m[1],
   );
-  expect(images).toHaveLength(2);
+  expect(images).toHaveLength(1);
+  expect(images[0]).toMatch(/\/media\/review\.png$/);
+  expect(readme).not.toContain("media/sidebar.png");
   for (const image of images)
     expect(image).toMatch(
       /^https:\/\/raw\.githubusercontent\.com\/himanshudevrani333h\/Kernivio\/[0-9a-f]{40}\/apps\/vscode-extension\/media\/(sidebar|review)\.png$/,
