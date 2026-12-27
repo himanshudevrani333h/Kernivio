@@ -26,6 +26,7 @@ export interface Result {
 export function registerSearch(
   context: vscode.ExtensionContext,
   busy: () => boolean,
+  embeddingsReady: () => boolean,
 ) {
   let active: AbortController | undefined;
   let idle: Worker | undefined;
@@ -45,6 +46,8 @@ export function registerSearch(
     signal: AbortSignal,
     selectedRoot?: number,
   ) {
+    if (mode === "hybrid" && !embeddingsReady())
+      throw Error("Verify the local embedding model in Kernivio setup.");
     const execute = () => runLookup(mode, query, signal, selectedRoot);
     return mode === "hybrid"
       ? routing(context).queue.run("embedding", signal, execute)
@@ -204,11 +207,15 @@ export function registerSearch(
             description:
               "Uses installed language providers and the local TypeScript parser",
           },
-          {
-            label: "Hybrid",
-            mode: "hybrid" as const,
-            description: "Keywords and local Ollama embeddings",
-          },
+          ...(embeddingsReady()
+            ? [
+                {
+                  label: "Hybrid",
+                  mode: "hybrid" as const,
+                  description: "Keywords and local Ollama embeddings",
+                },
+              ]
+            : []),
         ],
         { title: "Search saved workspace files" },
       );

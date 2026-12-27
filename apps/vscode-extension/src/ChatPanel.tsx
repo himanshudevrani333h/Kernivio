@@ -11,7 +11,7 @@ import {
 } from "./panel";
 
 declare function acquireVsCodeApi(): { postMessage(data: unknown): void };
-const api = acquireVsCodeApi();
+export const api = acquireVsCodeApi();
 function post(data: Request) {
   api.postMessage(request.parse(data));
 }
@@ -77,7 +77,7 @@ const permissions = {
   agent: "Workspace edits and processes require separate approval.",
   debug: "Review diagnostics and approve tests. No file edits.",
 };
-export function Chat() {
+export function Chat({ agent = true }: { agent?: boolean } = {}) {
   const [state, set] = useState<Panel>();
   const [input, change] = useState("");
   const [selected, select] = useState<Mode>("ask");
@@ -107,7 +107,7 @@ export function Chat() {
       } else if (next.busy && !previous?.busy) {
         change(next.draft);
       }
-      if (!next.workspace) select("ask");
+      if (!next.workspace || !agent) select("ask");
       if (previous?.busy !== next.busy)
         restore.current = !!composer.current?.contains(document.activeElement);
       prior.current = next;
@@ -342,15 +342,17 @@ export function Chat() {
             disabled={disabled || !!state?.labels.length}
             onChange={(e) => write(input, mode.parse(e.target.value))}
           >
-            {mode.options.map((k) => (
-              <option
-                value={k}
-                key={k}
-                disabled={k !== "ask" && !state?.workspace}
-              >
-                {k[0]!.toUpperCase() + k.slice(1)}
-              </option>
-            ))}
+            {mode.options
+              .filter((k) => agent || k === "ask")
+              .map((k) => (
+                <option
+                  value={k}
+                  key={k}
+                  disabled={k !== "ask" && !state?.workspace}
+                >
+                  {k[0]!.toUpperCase() + k.slice(1)}
+                </option>
+              ))}
           </select>
           <button
             className="model"

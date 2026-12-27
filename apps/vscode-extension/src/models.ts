@@ -80,7 +80,7 @@ export function registerModels(
         } catch {
           signal.throwIfAborted();
           const action = await vscode.window.showWarningMessage(
-            "Ollama is unavailable at 127.0.0.1:11434. Install and start Ollama or run ollama serve. No API key needed.",
+            "Ollama is unavailable at 127.0.0.1:11434. Open Ollama and retry, or use Kernivio: Start Setup for guided setup.",
             { modal: true },
             "Retry",
             "Open official download page",

@@ -221,6 +221,8 @@ export class LocalRouter {
       total: totalmem(),
     }),
   ) {}
+  authorize?: (task: Task, inventory: Inventory) => string;
+  offline?: () => void;
   private async select(
     task: Task,
     bytes: number,
@@ -229,9 +231,25 @@ export class LocalRouter {
     lock?: string,
   ) {
     signal.throwIfAborted();
-    const state = await this.client.inspect(signal);
+    const state = await this.client.inspect(signal).catch((error) => {
+      if (!signal.aborted) this.offline?.();
+      throw error;
+    });
+    const verified = this.authorize?.(task, state);
+    if (verified && lock && lock !== verified)
+      throw new InferenceError("Verify the selected model.");
     signal.throwIfAborted();
     const policy = this.policy();
+    if (
+      verified &&
+      ((policy.pin && policy.pin !== verified) ||
+        (!policy.pin &&
+          policy.profile === "advanced" &&
+          verified !== registry[1]?.digest))
+    ) {
+      this.offline?.();
+      throw new InferenceError("Verify the selected model.");
+    }
     if (lock && policy.pin !== undefined && policy.pin !== lock)
       throw new InferenceError("Preferred model changed.");
     const timings = { ...policy.timings };
@@ -245,7 +263,7 @@ export class LocalRouter {
       bytes,
       state,
       memory,
-      { pin: lock ?? policy.pin, timings, profile: policy.profile },
+      { pin: verified ?? lock ?? policy.pin, timings, profile: policy.profile },
       retry,
     )[0];
     if (!route) {

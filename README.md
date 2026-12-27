@@ -4,6 +4,18 @@
 
 Kernivio is a local-first coding assistant for VS Code. This development build supports local chat, inline completions, workspace search and reviewed agent actions.
 
+## First run in the development build
+
+Open **Kernivio: Open Agent** and choose **Let’s get started**. Kernivio checks system resources and the local Ollama API. Select an installed coding model and choose **Verify locally**. Only synthetic examples are used. Once chat passes, choose **Start coding**. Inline completion, workspace agents, embeddings and image input require separate successful checks. Verification can be partial.
+
+On Windows x64, if no service responds, **Set up local AI** offers the official Ollama 0.40.25 standalone runtime. Review the model, local folders and download sizes before approving. Keep at least 5.5 GB free for the smallest model with all folders on one volume. This includes the downloaded archive and a safety reserve. Initial downloads require internet access. The managed service listens on local port 11434 and stops with its owner. An existing service keeps control of its own storage. On other platforms, start a compatible local Ollama installation and use **Manage Models**.
+
+Use **Kernivio: Configure Storage** to change the suggested directories for future managed installations. Existing files stay in place. **Kernivio: Start Setup** runs discovery again.
+
+In a trusted local VS Code window, open the Command Palette and run **Kernivio: Reassess Hardware**. The check reads local hardware and estimates the memory a coding model would need to start. Cancel from the notification or run it again to refresh the result. **Kernivio: Show Setup Progress** reopens the saved report across workspaces in the same editor profile.
+
+The report counts one of eight steps after a hardware-only scan. The two hardware and progress commands make no downloads, runtime changes or inference requests. Setup records remain local to the current editor profile. After a restart, verify the installation before sending new code. These changes are unreleased.
+
 ## Open the agent
 
 Kernivio 0.1.1 requires VS Code 1.106 or later. On 1.100–1.105 keep 0.1.0 until you can update VS Code. Run **Kernivio: Open Agent** from the Command Palette. The K opens in the Secondary Side Bar. The header has actions for a new conversation, history and settings. You can also use **Kernivio: Stop Generation** from the palette.

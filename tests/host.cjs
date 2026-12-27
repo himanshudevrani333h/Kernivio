@@ -83,6 +83,85 @@ exports.checkHost = async (extensionId) => {
           " ms; GPU count: " +
           (data.gpus?.length ?? "unknown"),
       );
+      // Older packages remain valid upgrade fixtures. Exercise the new commands
+      // only on builds declaring the preflight contribution.
+      if (
+        ext.packageJSON.contributes.commands.some(
+          (item) => item.command === "kernivio.reassessHardware",
+        )
+      ) {
+        const readProgress = async () => {
+          await vscode.commands.executeCommand("kernivio.showSetupProgress");
+          // The workbench can resolve showTextDocument before the extension
+          // host receives the active editor change.
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const doc = vscode.window.activeTextEditor?.document;
+            if (doc?.uri.scheme === "kernivio-setup") return doc.getText();
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          assert.fail("Setup progress did not become the active editor");
+        };
+        const guided = ext.exports.setup;
+        if (guided) {
+          await guided.receive({ type: "setup", action: "status" });
+          assert.equal(guided.read().page, "welcome");
+          await guided.receive({ type: "setup", action: "enter" });
+          assert.equal(guided.read().page, "welcome");
+        }
+        const initial = await readProgress();
+        if (guided) assert.match(initial, /0 of 8 steps complete/);
+        else assert.match(initial, /^[01] of 8 steps complete/m);
+        await vscode.commands.executeCommand("kernivio.reassessHardware");
+        // The editor processes content provider changes asynchronously.
+        let checked = "";
+        for (let attempt = 0; attempt < 50; attempt++) {
+          checked = vscode.window.activeTextEditor?.document.getText() ?? "";
+          if (checked.includes("Last checkpoint")) break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assert.match(checked, /1 of 8 steps complete \(12\.5%\)/);
+        assert.match(
+          checked,
+          /2\. Hardware compatibility assessment — action required/,
+        );
+        assert.match(checked, /8\. Final inference verification — pending/);
+        assert.match(checked, /Estimated free RAM/);
+        await vscode.commands.executeCommand(
+          "workbench.action.closeActiveEditor",
+        );
+        assert.equal(await readProgress(), checked);
+        await vscode.commands.executeCommand(
+          "workbench.action.closeActiveEditor",
+        );
+        assert.equal(ext.exports.renderCount(), before);
+        console.log("Setup hardware check and saved progress passed");
+        if (guided) {
+          await guided.receive({ type: "setup", action: "scan" });
+          const page = guided.read();
+          assert.ok(["choose", "error"].includes(page.page));
+          assert.equal(page.steps[0].status, "completed");
+          console.log("Setup discovery", page.page, page.candidates.length);
+          if (
+            process.env.KERNIVIO_CHAT_SMOKE === "1" ||
+            process.env.KERNIVIO_FIM_SMOKE === "1" ||
+            process.env.KERNIVIO_SETUP_VERIFY === "1"
+          ) {
+            assert.equal(page.page, "choose", page.message);
+            await guided.receive({
+              type: "setup",
+              action: "verify",
+              operationId: page.operationId,
+              digest: page.candidates[0].digest,
+              optional: false,
+            });
+            const ready = guided.read();
+            assert.equal(ready.page, "complete", ready.message);
+            await guided.receive({ type: "setup", action: "enter" });
+            assert.equal(guided.read().page, "chat");
+            console.log("Setup live verification passed", ready.detail);
+          }
+        }
+      }
       if (process.env.KERNIVIO_ROUTING_SMOKE === "1")
         await require("./routing-host.cjs")();
       if (process.env.KERNIVIO_NATIVE_SMOKE === "1")

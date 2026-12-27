@@ -138,7 +138,8 @@ module.exports = async function chatSmoke(test) {
         );
     await until(() => preview() || finished, "diff");
     assert.ok(preview(), "Chat missing diff " + JSON.stringify(stats()));
-    await wait(600);
+    // A visible diff tab can precede the editor's Quick Pick under load.
+    await wait(1800);
     assert.equal(doc.getText(), code);
     if (mode === "stale") {
       const edit = new vscode.WorkspaceEdit();

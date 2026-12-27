@@ -1,5 +1,11 @@
 # Kernivio
 
+## Unreleased
+
+- Start in the Kernivio sidebar with local hardware analysis, model discovery and independent feature checks. Existing conversations are preserved.
+- Review setup progress, retry interrupted work or cancel a running check. The extension stores the checkpoint in the local profile.
+- On Windows x64, choose directories and review the official standalone Ollama runtime and model before approving a managed setup. Existing Ollama services remain under their original owner.
+
 ## 0.1.1
 
 - Open Kernivio in its own Secondary Side Bar with **Kernivio: Open Agent**. Requires VS Code 1.106 or newer. On older editors, keep 0.1.0.

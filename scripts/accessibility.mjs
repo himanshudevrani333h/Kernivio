@@ -133,7 +133,19 @@ try {
     window.update=change=>window.postMessage(Object.assign(state,change),"*");
   `);
   await read("(()=>{" + js + "\n})()");
-  await until("events[0]?.type==='ready'");
+  await until("events[0]?.action==='status'");
+  await read(
+    `window.setupPage=page=>window.postMessage({type:"setupState",page,message:"",detail:[],candidates:[],agent:true,optional:false,canInstall:false,steps:Array.from({length:8},(_,i)=>({name:"Step "+i,status:"pending"}))},"*");setupPage("welcome")`,
+  );
+  await until("document.querySelector('.welcome .main-action')");
+  assert.equal(
+    await read("document.querySelectorAll('textarea,select').length"),
+    0,
+  );
+  await read("document.querySelector('.welcome .main-action').click()");
+  await until("events.at(-1)?.action==='scan'");
+  await read('setupPage("chat")');
+  await until("events.at(-1)?.type==='ready'");
   await read("update({})");
   await until("document.querySelector('.chip')");
   const { nodes } = await call("Accessibility.getFullAXTree");

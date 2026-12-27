@@ -162,6 +162,7 @@ export function modelPicker(
       await context.globalState.update("kernivio.profile", pick.profile);
       await context.globalState.update("kernivio.pin", pick.pin);
       await refresh();
+      return true;
     } finally {
       picking = false;
     }

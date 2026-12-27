@@ -34,6 +34,7 @@ export function registerAgent(
   context: vscode.ExtensionContext,
   busy: (fromPanel?: boolean) => boolean,
   lookup: ReturnType<typeof registerSearch>["lookup"],
+  agentReady: () => boolean,
 ) {
   const logs: string[] = [];
   const checkpoints: Session[] = [];
@@ -384,6 +385,12 @@ export function registerAgent(
     }
   }
   async function prompt(profile?: Preset) {
+    if (!agentReady()) {
+      void vscode.window.showWarningMessage(
+        "Workspace agent verification is required. Open Kernivio setup to check the model.",
+      );
+      return;
+    }
     if (
       active ||
       busy() ||

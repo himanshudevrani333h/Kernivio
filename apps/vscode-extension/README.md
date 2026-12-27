@@ -2,7 +2,13 @@
 
 Ask questions about selected code, get inline suggestions and review proposed changes in a diff. Kernivio runs coding models on your computer through [Ollama](https://ollama.com/download). No account or API key is required.
 
-Use VS Code 1.106 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model, installed separately. Once a supported model is verified, you can use it offline.
+Use VS Code 1.106 or later and open a trusted local folder. You can try keyword search without a model. Chat and completions need a compatible local runtime and model. Once a supported model is verified, you can use it offline.
+
+## First run
+
+Open **Kernivio: Open Agent** and choose **Let’s get started**. Kernivio checks system resources and looks for local models. Pick a model and choose **Verify locally**. Checks use synthetic examples. Choose **Start coding** when chat passes. Other features, including inline completions and workspace tasks, become available only after their own checks pass.
+
+On Windows x64 with no service running, **Set up local AI** lets you review an official standalone Ollama download, coding model, storage locations and disk requirements before approval. Initial downloads require internet access. The managed server stops when its extension host closes. Other platforms require an existing local Ollama installation. **Kernivio: Show Setup Progress** reopens the current report.
 
 ![Kernivio in the Secondary Side Bar beside a TypeScript file, with starter prompts and the local model selector](https://raw.githubusercontent.com/himanshudevrani333h/Kernivio/b0393cb71e8391905dbf7b49e6b1a6cb8602cb7c/apps/vscode-extension/media/agent.png)
 

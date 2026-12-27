@@ -31,7 +31,10 @@ export function registerChat(
   context: vscode.ExtensionContext,
   modelsBusy: () => boolean,
   workspace: Pick<ReturnType<typeof registerAgent>, "runPanel"> &
-    Pick<ReturnType<typeof registerSearch>, "excerpt">,
+    Pick<ReturnType<typeof registerSearch>, "excerpt"> & {
+      allowed: (role: "chat" | "agent") => boolean;
+      reconnect: () => void;
+    },
 ) {
   const provider = routing(context);
   const proposals = new Proposals();
@@ -123,7 +126,7 @@ export function registerChat(
     }
   };
   function publish() {
-    if (!web || !ready) return;
+    if (!web || !ready || !workspace.allowed("chat")) return;
     const c = trusted() ? chat : undefined;
     const draft = c ? drafts.get(c.data.active) : undefined;
     const state: Panel = {
@@ -163,6 +166,10 @@ export function registerChat(
     work: (c: Conversations, signal: AbortSignal) => Promise<void>,
     inline = false,
   ) {
+    if (!workspace.allowed("chat")) {
+      if (inline) await open();
+      return;
+    }
     if (!trusted() || active || modelsBusy()) {
       notice = !trusted()
         ? "Chat requires a trusted local workspace."
@@ -240,6 +247,11 @@ export function registerChat(
       await settings();
       return;
     }
+    if (
+      !workspace.allowed("chat") ||
+      (a.type === "task" && !workspace.allowed("agent"))
+    )
+      return;
     if (a.type === "draft") {
       if (trusted() && chat?.data.active === a.id && !streaming)
         drafts.set(a.id, { text: a.text, mode: a.mode });
@@ -270,7 +282,8 @@ export function registerChat(
       return;
     }
     if (a.type === "choose") {
-      if (!active && !modelsBusy()) await picker.choose();
+      if (!active && !modelsBusy() && (await picker.choose()))
+        workspace.reconnect();
       return;
     }
     await run(async (c, signal) => {

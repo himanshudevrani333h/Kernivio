@@ -1,3 +1,5 @@
+import { routing } from "./routing";
+import { registerSetup } from "./setup";
 import { registerChat } from "./chat";
 import { registerReview } from "./review";
 import { registerEdits } from "./edits";
@@ -14,6 +16,12 @@ import * as vscode from "vscode";
 import { randomBytes } from "node:crypto";
 import { snapshot, logStatus } from "@kernivio/foundation";
 export function activate(context: vscode.ExtensionContext) {
+  const setup = registerSetup(context, () => busy());
+  const router = routing(context);
+  router.authorize = setup.guard;
+  router.offline = () => {
+    if (setup.allowed("chat")) setup.reconnect();
+  };
   const output = vscode.window.createOutputChannel("Kernivio");
   const root = vscode.Uri.joinPath(context.extensionUri, "dist", "ui");
   const port = {
@@ -23,7 +31,12 @@ export function activate(context: vscode.ExtensionContext) {
   };
   const modelsBusy = registerModels(
     context,
-    () => reviewing() || chat.busy() || search.busy() || agent.busy(),
+    () =>
+      setup.busy() ||
+      reviewing() ||
+      chat.busy() ||
+      search.busy() ||
+      agent.busy(),
     () => {
       void chat.refresh();
     },
@@ -32,6 +45,8 @@ export function activate(context: vscode.ExtensionContext) {
     context,
     () => reviewing() || modelsBusy() || search.busy() || agent.busy(),
     {
+      allowed: setup.allowed,
+      reconnect: setup.reconnect,
       runPanel: (...args) => agent.runPanel(...args),
       excerpt: (signal) => search.excerpt(signal),
     },
@@ -39,6 +54,7 @@ export function activate(context: vscode.ExtensionContext) {
   const search = registerSearch(
     context,
     () => reviewing() || modelsBusy() || chat.busy() || agent.busy(),
+    () => setup.allowed("embeddings"),
   );
   const agent = registerAgent(
     context,
@@ -48,10 +64,12 @@ export function activate(context: vscode.ExtensionContext) {
       (!fromPanel && chat.busy()) ||
       search.busy(),
     search.lookup,
+    () => setup.allowed("agent"),
   );
   const native = registerNative(context, () => busy() || reviewing());
   const mcp = registerMcp(context, () => busy() || reviewing());
   const busy = (): boolean =>
+    setup.busy() ||
     native.busy() ||
     mcp.busy() ||
     modelsBusy() ||
@@ -72,10 +90,11 @@ export function activate(context: vscode.ExtensionContext) {
   const drafting = registerWorkflows(
     context,
     () => busy() || lineReview() || editing(),
+    () => setup.allowed("vision"),
   );
   const completionStats = registerAutocomplete(
     context,
-    () => reviewing() || busy(),
+    () => !setup.allowed("autocomplete") || reviewing() || busy(),
   );
   let renders = 0;
   const diagnosticsUri = vscode.Uri.parse("kernivio-hardware:/Hardware.txt");
@@ -133,6 +152,7 @@ export function activate(context: vscode.ExtensionContext) {
     resolveWebviewView(view) {
       const web = view.webview;
       const binding = chat.bind(web);
+      const setupBinding = setup.bind(web);
       web.options = { enableScripts: true, localResourceRoots: [root] };
       function render() {
         logStatus(output, snapshot(port));
@@ -150,11 +170,12 @@ export function activate(context: vscode.ExtensionContext) {
           logStatus(output, snapshot(port));
       });
       const trust = vscode.workspace.onDidGrantWorkspaceTrust(
-        () => void chat.resume(),
+        () => void setup.initialize(),
       );
       view.onDidDispose(() => {
         visibility.dispose();
         binding.dispose();
+        setupBinding.dispose();
         changes.dispose();
         trust.dispose();
       });
@@ -171,6 +192,7 @@ export function activate(context: vscode.ExtensionContext) {
     renderCount: () => renders,
     ...(context.extensionMode === vscode.ExtensionMode.Test
       ? {
+          setup: setup.test,
           editorSymbols,
           lookup: search.lookup,
           openResult: search.openResult,
