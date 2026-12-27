@@ -12,6 +12,10 @@ import { setupStore } from "./checkpoint.js";
 import { discoverRuntime } from "./discovery.js";
 import {
   archiveBytes,
+  archivePath,
+  runtimePath,
+  runtimeRelease,
+  runtimeSource,
   createStorage,
   directoryInfo,
   planStorage,
@@ -21,12 +25,6 @@ import { meter, type Transfer } from "./transfers.js";
 import type { Ollama } from "./index.js";
 import { registry, type Model } from "./registry.js";
 
-export const runtimeRelease = Object.freeze({
-  version: "0.40.25",
-  url: "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-windows-amd64.zip",
-  sha: "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1",
-  tree: "09d13a853c1f2eda98b201fb4ac952558b07b27f30b5965ea7ca3467ea345cb4",
-});
 export class ManagedError extends Error {}
 export const supported = process.platform === "win32" && process.arch === "x64";
 const execute = promisify(execFile);
@@ -217,23 +215,9 @@ export type ManagedProgress = (
 export interface InstallRequest {
   paths: StoragePaths;
   model: Model;
-  source: "download" | "cache";
+  source: Awaited<ReturnType<typeof runtimeSource>>;
   approved: boolean;
 }
-const binName = "ollama-" + runtimeRelease.version;
-export function archivePath(paths: StoragePaths) {
-  return join(paths.downloads, binName + "-windows-amd64.zip");
-}
-export async function exists(path: string) {
-  try {
-    await lstat(path);
-    return true;
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw e;
-  }
-}
-
 export class ManagedRuntime {
   private child: ChildProcess | undefined;
   private home: StoragePaths | undefined;
@@ -288,12 +272,12 @@ export class ManagedRuntime {
     report: ManagedProgress,
   ) {
     const sys = system();
-    const runtime = join(paths.runtime, binName);
+    const runtime = runtimePath(paths);
     const archive = archivePath(paths);
-    if (!(await exists(runtime))) {
-      if (!(await exists(archive))) {
-        if (source !== "download")
-          throw new ManagedError("A verified cached archive is required.");
+    if (source !== (await runtimeSource(paths)))
+      throw new ManagedError("Runtime files changed. Review storage again.");
+    if (source !== "installed") {
+      if (source === "download") {
         const partial = archive + "." + randomUUID() + ".partial";
         await downloadRuntime(partial, signal, (p) =>
           report("runtime", "Downloading Ollama", p),
@@ -397,7 +381,9 @@ export class ManagedRuntime {
         "A supported machine and explicit approval are required.",
       );
     signal.throwIfAborted();
-    const plan = await planStorage(paths, model.bytes, !!this.home);
+    const plan = await planStorage(paths, model.bytes);
+    if (source !== plan.source)
+      throw new ManagedError("Runtime files changed. Review storage again.");
     if (!plan.ready)
       throw new ManagedError("Insufficient space. Choose another location.");
     await createStorage(paths);

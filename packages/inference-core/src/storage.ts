@@ -25,6 +25,36 @@ export class StorageError extends Error {}
 export const reserveBytes = 512 * MiB;
 export const archiveBytes = 1808745969;
 export const unpackedBytes = 2443300046;
+export const runtimeRelease = Object.freeze({
+  version: "0.40.25",
+  url: "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-windows-amd64.zip",
+  sha: "200af8fb0c11526e1f35fff6302edd18908e571da77d30a228eeed49a73b0ec1",
+  tree: "09d13a853c1f2eda98b201fb4ac952558b07b27f30b5965ea7ca3467ea345cb4",
+});
+const binName = "ollama-" + runtimeRelease.version;
+export function archivePath(paths: StoragePaths) {
+  return join(paths.downloads, binName + "-windows-amd64.zip");
+}
+async function exists(path: string) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw e;
+  }
+}
+
+export function runtimePath(paths: StoragePaths) {
+  return join(paths.runtime, binName);
+}
+export async function runtimeSource(paths: StoragePaths) {
+  if (await exists(runtimePath(paths))) return "installed" as const;
+  return (await exists(archivePath(paths)))
+    ? ("cache" as const)
+    : ("download" as const);
+}
+
 export function defaults(base: string): StoragePaths {
   return storagePaths.parse(
     Object.fromEntries(locations.map((k) => [k, join(base, "Kernivio", k)])),
@@ -93,21 +123,10 @@ export async function directoryInfo(input: string, allowMissing = false) {
     filesystem: stats.type,
   };
 }
-export async function planStorage(
-  raw: StoragePaths,
-  modelBytes: number,
-  existingRuntime = false,
-) {
+export async function planStorage(raw: StoragePaths, modelBytes: number) {
   if (!Number.isSafeInteger(modelBytes) || modelBytes < 0)
     throw new StorageError("Invalid model size.");
   const paths = storagePaths.parse(raw);
-  const sizes = {
-    runtime: existingRuntime ? 0 : unpackedBytes,
-    models: modelBytes + 256 * MiB,
-    downloads: existingRuntime ? 0 : archiveBytes,
-    cache: 0,
-    indexes: 0,
-  };
   const groups = new Map<
     number,
     { free: number; required: number; folders: Location[] }
@@ -132,11 +151,26 @@ export async function planStorage(
     };
     group.free = Math.min(free, group.free);
     group.folders.push(key);
-    group.required += sizes[key];
     groups.set(device, group);
   }
   const volumes = Array.from(groups.values());
-  return { paths, volumes, ready: volumes.every((v) => v.free >= v.required) };
+  // Check only validated locations. Presence saves staging space, never integrity checks.
+  const source = await runtimeSource(paths);
+  const sizes = {
+    runtime: source === "installed" ? 0 : unpackedBytes,
+    models: modelBytes + 256 * MiB,
+    downloads: source === "download" ? archiveBytes : 0,
+    cache: 0,
+    indexes: 0,
+  };
+  for (const volume of volumes)
+    for (const key of volume.folders) volume.required += sizes[key];
+  return {
+    paths,
+    source,
+    volumes,
+    ready: volumes.every((v) => v.free >= v.required),
+  };
 }
 export async function createStorage(paths: StoragePaths) {
   for (const key of locations) {

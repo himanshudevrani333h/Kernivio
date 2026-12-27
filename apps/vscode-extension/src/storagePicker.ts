@@ -11,9 +11,7 @@ import {
   storagePaths,
   archiveBytes,
   unpackedBytes,
-  archivePath,
   reserveBytes,
-  exists,
   MiB,
   supported,
   runtimeRelease,
@@ -175,11 +173,7 @@ export async function approveInstall(
   paths: StoragePaths,
   model: Model,
 ): Promise<InstallRequest | undefined> {
-  const cached = await exists(archivePath(paths));
-  const runtime = await exists(
-    join(paths.runtime, "ollama-" + runtimeRelease.version),
-  );
-  const plan = await planStorage(paths, model.bytes, runtime);
+  const plan = await planStorage(paths, model.bytes);
   if (!plan.ready)
     throw new StorageError(
       "Storage changed. Review the selected folders and free space.",
@@ -190,9 +184,9 @@ export async function approveInstall(
     {
       modal: true,
       detail: [
-        runtime
+        plan.source === "installed"
           ? "Verify and start the installed runtime."
-          : cached
+          : plan.source === "cache"
             ? "Verify and extract the cached official Windows archive."
             : "Download the official Windows archive · " + size(archiveBytes),
         runtimeRelease.url,
@@ -230,6 +224,6 @@ export async function approveInstall(
     paths,
     model,
     approved: true,
-    source: cached || runtime ? "cache" : "download",
+    source: plan.source,
   };
 }

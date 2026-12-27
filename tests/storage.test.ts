@@ -12,10 +12,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   defaults,
+  ManagedRuntime,
+  Ollama,
+  registry,
+  supported,
   planStorage,
   createStorage,
   validateLocalPath,
   archiveBytes,
+  archivePath,
+  runtimePath,
   unpackedBytes,
   reserveBytes,
   MiB,
@@ -45,6 +51,54 @@ it("accounts for staging, unpacking and model headroom once per volume before wr
     "runtime",
   ]);
   expect((await planStorage(paths, Number.MAX_SAFE_INTEGER)).ready).toBe(false);
+});
+it("only budgets missing runtime stages on retry and recalculates after a storage change", async () => {
+  const base = await fixture();
+  const paths = defaults(base);
+  await createStorage(paths);
+  const requested = 256;
+  const headroom = reserveBytes + 256 * MiB + requested;
+  const budget = async (destinations = paths) => {
+    const { source, volumes } = await planStorage(destinations, requested);
+    return [source, volumes[0]!.required];
+  };
+  expect(await budget()).toEqual([
+    "download",
+    headroom + archiveBytes + unpackedBytes,
+  ]);
+  // Presence determines the intended action. The installer must still check the hashes.
+  await writeFile(archivePath(paths), "unverified");
+  expect(await budget()).toEqual(["cache", headroom + unpackedBytes]);
+  const elsewhere = defaults(join(base, "other"));
+  expect(await budget({ ...paths, downloads: elsewhere.downloads })).toEqual([
+    "download",
+    headroom + archiveBytes + unpackedBytes,
+  ]);
+  await mkdir(runtimePath(paths));
+  expect(await budget()).toEqual(["installed", headroom]);
+  expect(await budget({ ...paths, runtime: elsewhere.runtime })).toEqual([
+    "cache",
+    headroom + unpackedBytes,
+  ]);
+});
+it("never changes an approved reuse into a download when runtime files disappear", async () => {
+  const folder = await fixture();
+  const paths = defaults(folder);
+  const runtime = new ManagedRuntime(new Ollama());
+  for (const source of ["installed", "cache"] as const) {
+    await expect(
+      runtime.install(
+        { paths, model: registry[0]!, source, approved: true },
+        new AbortController().signal,
+        () => {
+          throw Error("Unexpected transfer");
+        },
+      ),
+    ).rejects.toThrow(
+      supported ? /Runtime files changed/ : /supported machine/,
+    );
+  }
+  expect(await readdir(folder)).toEqual([]);
 });
 it("rejects untrusted paths, overlaps and redirected parents", async () => {
   const base = await fixture(),
