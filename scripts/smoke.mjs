@@ -2,6 +2,7 @@ import { downloadAndUnzipVSCode, runTests } from "@vscode/test-electron";
 import {
   mkdtempSync,
   mkdirSync,
+  readFileSync,
   existsSync,
   writeFileSync,
   rmSync,
@@ -169,6 +170,27 @@ try {
       "--extensions-dir=" + resolve(temp, "extensions"),
     ],
   });
+  if (!(
+    process.env.KERNIVIO_NATIVE_SMOKE === "1" &&
+    process.env.KERNIVIO_NATIVE_ONLY === "1"
+  )) {
+    const record = resolve(
+      temp,
+      "profile",
+      "User",
+      "globalStorage",
+      "kernivio-dev.kernivio-extension",
+      "setup",
+      "checkpoint.json",
+    );
+    if (
+      !["discovered", "evaluated"].includes(
+        JSON.parse(readFileSync(record, "utf8")).phase,
+      )
+    )
+      throw Error("The isolated profile did not retain the hardware check");
+    console.log("Setup checkpoint verified in the disposable profile");
+  }
 } finally {
   if (symbolFixture)
     rmSync(symbolFixture, { recursive: true, force: true, maxRetries: 3 });

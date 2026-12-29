@@ -27,6 +27,7 @@ type Action = keyof typeof actions;
 export function registerWorkflows(
   context: vscode.ExtensionContext,
   busy: () => boolean,
+  visionReady: () => boolean,
 ) {
   let active: AbortController | undefined;
   const drafts = new Map<string, string>();
@@ -114,6 +115,10 @@ export function registerWorkflows(
             .join("\n\n");
         };
       } else if (action === "image") {
+        if (!visionReady())
+          return fail(
+            "Verify the image model in Kernivio setup before using images.",
+          );
         reason =
           "Choose a saved, unignored PNG in this folder. Maximum 2 MiB, 2048 × 2048, 8-bit RGB or RGBA.";
         const path = await vscode.window.showInputBox({

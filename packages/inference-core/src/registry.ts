@@ -64,7 +64,27 @@ export const registry = Object.freeze([
     986062089,
     28672,
   ),
+  entry(
+    "7b",
+    "dae161e27b0e90dd1856c8bb3209201fd6736d8eb66298e75ed87571486f4364",
+    4683087561,
+    57344,
+  ),
 ]);
+// Observations from the local synthetic suite, never runtime authority.
+// A changed digest or runtime must not inherit these observations.
+export const agentSamples = [
+  {
+    digest: "d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668",
+    runtimeVersion: "0.40.25",
+    backend: "ollama",
+    platform: "win32",
+    architecture: "x64",
+    context: 2048,
+    strategy: "structured",
+    elapsedMs: 145075,
+  },
+] as const;
 export type Model = (typeof registry)[number];
 export type Local = { name: string; digest: string };
 export type Inventory = {
@@ -75,7 +95,21 @@ export type Inventory = {
 export class InferenceError extends Error {}
 export class MemoryPressureError extends InferenceError {}
 export function estimatedBytes(model: Model, context: number) {
+  if (!Number.isSafeInteger(context) || context <= 0 || context > model.context)
+    throw new RangeError("Invalid model context");
   return model.bytes + model.kvPerToken * context + 384 * MiB;
+}
+export function admissionBytes(
+  model: Model,
+  context: number,
+  warm: boolean,
+  download = false,
+) {
+  const estimate = estimatedBytes(model, context);
+  return (
+    (warm ? 64 * MiB + model.kvPerToken * context : estimate) +
+    (download ? 384 : 256) * MiB
+  );
 }
 export function requiredDisk(model: Model) {
   return model.bytes + 256 * MiB;
@@ -104,7 +138,7 @@ export function routes(
           : undefined;
       const estimate = estimatedBytes(model, model.context);
       const free = h.freeBytes;
-      const reserve = 384 * MiB;
+      const required = admissionBytes(model, model.context, warm, !installed);
       const gpu =
         !h.unified &&
         h.gpus?.some(
@@ -116,9 +150,13 @@ export function routes(
       const reason =
         conflict && !replaceDigest
           ? "Remote or unrecognized model; replacement blocked."
-          : free === null
+          : free === null ||
+              !Number.isSafeInteger(free) ||
+              free < 0 ||
+              h.ramBytes === null ||
+              free > h.ramBytes
             ? "Free memory unknown."
-            : free < reserve + (warm ? 64 * MiB : gpu ? 384 * MiB : estimate)
+            : free < required
               ? "Insufficient free memory."
               : !installed &&
                   (h.homeDiskFreeBytes === null ||
@@ -137,6 +175,7 @@ export function routes(
         installed,
         warm,
         estimate,
+        required,
         reason,
         explanation: warm
           ? "Already loaded"

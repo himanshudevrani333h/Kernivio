@@ -1,6 +1,7 @@
 import { z } from "zod";
 export * from "./tools.js";
 export * from "./loop.js";
+export * from "./probe.js";
 export * from "./mcp.js";
 export * from "./sdk.js";
 
@@ -82,6 +83,10 @@ const request = z.discriminatedUnion("tool", [
   mutation,
   processRequest,
 ]);
+export function validAction(input: unknown) {
+  const parsed = request.safeParse(input);
+  return parsed.success && parsed.data.root === 0;
+}
 export type Mutation = z.infer<typeof mutation>;
 export type Command = z.infer<typeof processRequest>;
 export type Effect = Mutation | Command;

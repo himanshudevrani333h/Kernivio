@@ -13,6 +13,7 @@ import {
   execute,
   gitView,
   resolveCommand,
+  commandInput,
   type Invocation,
   type Result,
 } from "./process.js";
@@ -134,7 +135,7 @@ export async function createTools(host: Ports) {
     );
     const hash = createHash("sha256");
     for (const name of names) {
-      if (!/\.[cm]?js$|\.json$/i.test(name)) continue;
+      if (!commandInput(call, name)) continue;
       check(root, signal);
       const path = await files.target(root, name);
       const text = await files.read(root, name);

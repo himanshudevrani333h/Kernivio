@@ -55,7 +55,7 @@ jobs:
         run: node -e "require('node:assert').equal(process.arch, process.env.RUNNER_ARCH.toLowerCase())"
       - run: pnpm install --frozen-lockfile
       - run: pnpm package
-      - run: pnpm exec vitest run tests/native.test.ts tests/hardware.test.ts tests/inference.test.ts tests/accessibility.test.ts
+      - run: pnpm exec vitest run tests/native.test.ts tests/hardware.test.ts tests/inference.test.ts tests/accessibility.test.ts tests/onboarding.test.ts tests/discovery.test.ts tests/verification.test.ts tests/recommendations.test.ts tests/storage.test.ts tests/managed.test.ts tests/transfers.test.ts tests/setup-panel.test.ts --maxWorkers=2 --testTimeout=30000
       - run: pnpm smoke:hardware
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm smoke

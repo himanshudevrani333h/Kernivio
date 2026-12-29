@@ -9,9 +9,33 @@ export const adapter = z.strictObject({
   backendHint: z.enum(["Metal", "NVIDIA driver"]).nullable(),
 });
 export type Adapter = z.infer<typeof adapter>;
+export const details = z.strictObject({
+  memory: z
+    .strictObject({
+      reported: bytes,
+      total: bytes,
+      free: bytes,
+      source: label,
+      pressure: label,
+      reclaimable: bytes,
+      swapUsed: bytes,
+      sampledAt: z.number().int().nonnegative(),
+    })
+    .optional(),
+  sampledAt: z.number().int().nonnegative(),
+  release: label,
+  machine: label.nullable(),
+  physicalCores: z.number().int().positive().nullable(),
+  vendor: label.nullable(),
+  instructions: z.array(label).max(64).nullable(),
+  swapFreeBytes: bytes,
+  cpuUtilization: z.number().min(0).max(100).nullable(),
+  emulated: z.boolean().nullable(),
+});
 export const capability = z
   .strictObject({
     host: z.enum(["local", "remote"]),
+    details: details.optional(),
     platform: label,
     architecture: label,
     cpu: label.nullable(),
@@ -58,15 +82,52 @@ export function diagnostics(p: Capability): string[] {
       ? "Remote extension host only. Local runtime hardware unknown."
       : "Local extension host",
     p.platform + " / " + p.architecture,
+    ...(p.details
+      ? [
+          "OS release " +
+            p.details.release +
+            " · machine " +
+            (p.details.machine ?? "unknown"),
+          (p.details.physicalCores ?? "Unknown") +
+            " physical cores · " +
+            (p.details.vendor ?? "unknown vendor"),
+          "CPU use " +
+            (p.details.cpuUtilization === null
+              ? "unknown"
+              : p.details.cpuUtilization + "%") +
+            " · swap free " +
+            gib(p.details.swapFreeBytes),
+          "Instruction sets · " +
+            (p.details.instructions?.join(", ") || "unknown"),
+          "Emulated · " +
+            (p.details.emulated === null
+              ? "unknown"
+              : p.details.emulated
+                ? "yes"
+                : "no"),
+        ]
+      : []),
     (p.cpu ?? "Unknown CPU") +
       " / " +
       (p.threads ?? "unknown") +
       " logical CPUs",
     "RAM: " +
       gib(p.freeBytes) +
-      " free of " +
+      " available of " +
       gib(p.ramBytes) +
       (p.unified ? " (unified; includes GPU memory)" : ""),
+    ...(p.details?.memory
+      ? [
+          "Memory source: " +
+            p.details.memory.source +
+            " | OS pressure: " +
+            p.details.memory.pressure +
+            " | reported: " +
+            gib(p.details.memory.reported) +
+            " | reclaimable estimate: " +
+            gib(p.details.memory.reclaimable),
+        ]
+      : []),
     "Memory pressure (free RAM estimate): " +
       (freeRatio === null
         ? "unknown"

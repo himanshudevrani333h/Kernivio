@@ -38,6 +38,16 @@ async function executable(path: string, cwd: string) {
   return exe;
 }
 
+// Include only a test's matching TypeScript source. It is named explicitly in
+// the permission flags reviewed by the host and hashed again after approval.
+export function commandInput(call: Command, path: string) {
+  if (/\.[cm]?js$|\.json$/i.test(path)) return true;
+  return (
+    call.tool === "test" &&
+    /\.test\.[cm]?js$/.test(call.task) &&
+    path === call.task.replace(/\.test\.[cm]?js$/, ".ts")
+  );
+}
 export async function resolveCommand(
   call: Command,
   cwd: string,
@@ -68,7 +78,7 @@ export async function resolveCommand(
   )
     throw Error("Expected a local JavaScript file");
   const reads = files
-    .filter((path) => /\.[cm]?js$|\.json$/i.test(path))
+    .filter((path) => commandInput(call, path))
     .map((path) => join(cwd, path));
   if (
     reads.some((path) => /[*?,\r\n]/.test(path)) ||

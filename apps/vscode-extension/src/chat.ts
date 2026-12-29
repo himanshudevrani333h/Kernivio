@@ -8,7 +8,14 @@ import {
   type Attachment,
   type Store,
 } from "@kernivio/chat-engine";
-import { InferenceError, type ChatMessage } from "@kernivio/inference-core";
+import { implementationRequest, type Modes } from "./modes";
+import {
+  registry,
+  type RoleProof,
+  type Inventory,
+  InferenceError,
+  type ChatMessage,
+} from "@kernivio/inference-core";
 import { capture, target, checkFile, bounded, safe, trusted } from "./context";
 import { Proposals } from "./proposals";
 import { routing } from "./routing";
@@ -31,7 +38,14 @@ export function registerChat(
   context: vscode.ExtensionContext,
   modelsBusy: () => boolean,
   workspace: Pick<ReturnType<typeof registerAgent>, "runPanel"> &
-    Pick<ReturnType<typeof registerSearch>, "excerpt">,
+    Pick<ReturnType<typeof registerSearch>, "excerpt"> & {
+      allowed: (role: "chat" | "agent") => boolean;
+      reconnect: () => void;
+      modes: (inventory?: Inventory, offline?: boolean) => Modes;
+      configure: () => Promise<boolean>;
+      diagnose: () => Promise<unknown>;
+      agentProof: () => RoleProof | undefined;
+    },
 ) {
   const provider = routing(context);
   const proposals = new Proposals();
@@ -122,8 +136,24 @@ export function registerChat(
       );
     }
   };
+  const currentModes = () =>
+    workspace.modes(picker.inventory(), picker.read().status === "Offline");
+  async function recover() {
+    if (!vscode.workspace.isTrusted) {
+      await vscode.commands.executeCommand("workbench.trust.manage");
+      return false;
+    }
+    if (!vscode.workspace.workspaceFolders?.length) {
+      await vscode.commands.executeCommand("vscode.openFolder");
+      return false;
+    }
+    const ok = await workspace.configure();
+    await refresh();
+    publish();
+    return ok;
+  }
   function publish() {
-    if (!web || !ready) return;
+    if (!web || !ready || !workspace.allowed("chat")) return;
     const c = trusted() ? chat : undefined;
     const draft = c ? drafts.get(c.data.active) : undefined;
     const state: Panel = {
@@ -132,6 +162,10 @@ export function registerChat(
       draft: draft?.text ?? "",
       workspace: !!c && !!vscode.workspace.workspaceFolders?.length,
       runtime: picker.read(),
+      modes: currentModes(),
+      agentModel:
+        registry.find((m) => m.digest === workspace.agentProof()?.digest)
+          ?.name ?? "",
       activity: c ? activity : [],
       active: c?.data.active ?? "",
       sessions:
@@ -163,6 +197,10 @@ export function registerChat(
     work: (c: Conversations, signal: AbortSignal) => Promise<void>,
     inline = false,
   ) {
+    if (!workspace.allowed("chat")) {
+      if (inline) await open();
+      return;
+    }
     if (!trusted() || active || modelsBusy()) {
       notice = !trusted()
         ? "Chat requires a trusted local workspace."
@@ -240,6 +278,24 @@ export function registerChat(
       await settings();
       return;
     }
+    if (a.type === "diagnoseAgent") {
+      await workspace.diagnose();
+      return;
+    }
+    if (!workspace.allowed("chat")) return;
+    if (a.type === "configureAgent") {
+      if (!active) await recover();
+      return;
+    }
+    if (a.type === "task" || a.type === "implement") {
+      const desired = a.type === "task" ? a.mode : "agent";
+      const state = currentModes()[desired];
+      if (state.state !== "Available") {
+        notice = state.reason;
+        publish();
+        if (a.type !== "implement" || active || !(await recover())) return;
+      }
+    }
     if (a.type === "draft") {
       if (trusted() && chat?.data.active === a.id && !streaming)
         drafts.set(a.id, { text: a.text, mode: a.mode });
@@ -270,22 +326,148 @@ export function registerChat(
       return;
     }
     if (a.type === "choose") {
-      if (!active && !modelsBusy()) await picker.choose();
+      if (!active && !modelsBusy() && (await picker.choose()))
+        workspace.reconnect();
       return;
     }
     await run(async (c, signal) => {
       switch (a.type) {
         case "ready":
           break;
+        case "editPlan": {
+          const source = c.session.turns[a.turn];
+          if (
+            revision !== a.revision ||
+            source?.status !== "complete" ||
+            !source.labels.includes("Plan · Conversation")
+          )
+            throw new ChatError("Plan changed. Review it again.");
+          const edited = await vscode.window.showInputBox({
+            title: "Edit plan · save without running tools",
+            value: source.answer.replace(/\s+/g, " "),
+            validateInput: (value) =>
+              !value.trim() || Buffer.byteLength(value) > 1024
+                ? "Enter a plan up to 1024 UTF-8 bytes."
+                : undefined,
+          });
+          if (
+            !edited ||
+            signal.aborted ||
+            revision !== a.revision ||
+            !trusted()
+          )
+            return;
+          safe(edited);
+          source.answer = edited.trim();
+          revision = randomUUID();
+          await c.save();
+          break;
+        }
+        case "implement":
         case "task": {
           if (attached.length)
             throw new ChatError(
               "Send attachments in Ask or remove them first.",
             );
+          let approvedPlan: string | undefined;
+          const mode = a.type === "task" ? a.mode : "agent";
+          let text = a.type === "task" ? a.text : "";
+          if (a.type === "implement") {
+            const source = c.session.turns[a.turn];
+            if (
+              revision !== a.revision ||
+              source?.status !== "complete" ||
+              !source.labels.includes("Plan · Conversation")
+            )
+              throw new ChatError("Plan changed. Review it again.");
+            let plan = source.answer;
+            if (Buffer.byteLength(plan) > 1024) {
+              const edited = await vscode.window.showInputBox({
+                title: "Review and shorten the plan to 1024 bytes",
+                value: plan.replace(/\s+/g, " "),
+                validateInput: (value) =>
+                  Buffer.byteLength(value) > 1024
+                    ? "Shorten the plan"
+                    : undefined,
+              });
+              if (!edited) return;
+              plan = edited;
+            }
+            const spec = implementationRequest(source.question, plan);
+            approvedPlan = spec.plan;
+            text = spec.task;
+          }
+          if (mode === "plan") {
+            safe(text);
+            await c.send(
+              text,
+              [],
+              false,
+              signal,
+              (input, emit) => {
+                const last = input.at(-1)!;
+                last.content =
+                  "Propose a concise implementation plan only. No workspace access. " +
+                  last.content;
+                return generate(input, signal, emit);
+              },
+              () => {
+                if (!streaming) begin(c);
+                publish();
+              },
+            );
+            const turn = c.session.turns.at(-1);
+            if (turn?.status === "complete") {
+              turn.labels.push("Plan · Conversation");
+              c.forgetRetry();
+              await c.save();
+            }
+            break;
+          }
+          if (mode === "edit" && currentModes().agent.state !== "Available") {
+            if (currentModes().edit.state !== "Available")
+              throw new ChatError("Verify editing first.");
+            const snapshot = target();
+            await checkFile(snapshot.doc);
+            const body = bounded(snapshot.doc, snapshot.range);
+            const input = messages(
+              safe(text),
+              [{ label: "Selection / " + snapshot.doc.languageId, body }],
+              [],
+              true,
+            );
+            begin(c);
+            progress("Preparing a selection edit for review…");
+            let answer = "";
+            const result = await generate(
+              input,
+              signal,
+              (t) => {
+                answer += t;
+              },
+              "edit",
+            );
+            signal.throwIfAborted();
+            notice = (await proposals.review(
+              snapshot,
+              answer,
+              result.truncated,
+            ))
+              ? "Selection updated. Use Undo to revert."
+              : "Edit rejected.";
+            break;
+          }
+          if (
+            !workspace.allowed("agent") ||
+            currentModes()[mode].state !== "Available"
+          )
+            throw new ChatError(
+              "Configure the workspace agent before starting a task.",
+            );
           await workspaceTask(
             c,
-            a.mode,
-            a.text,
+            mode,
+            text,
             workspace.runPanel,
             signal,
             () => {
@@ -297,6 +479,7 @@ export function registerChat(
               modelName = name;
               publish();
             },
+            approvedPlan,
           );
           break;
         }

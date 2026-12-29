@@ -1,8 +1,8 @@
 import { action, view } from "@kernivio/chat-engine";
 import { z } from "zod";
 
-export const mode = z.enum(["ask", "plan", "edit", "agent", "debug"]);
-export type Mode = z.infer<typeof mode>;
+import { mode, modeMap } from "./modes";
+export { mode, type Mode } from "./modes";
 const workspaceMode = mode.exclude(["ask"]);
 const reference = {
   revision: z.string().uuid(),
@@ -23,6 +23,12 @@ export const request = z.union([
     text: z.string().trim().min(1).max(512),
   }),
   z.strictObject({ type: z.literal("apply"), ...reference }),
+  z.strictObject({
+    type: z.enum(["implement", "editPlan"]),
+    revision: reference.revision,
+    turn: reference.turn,
+  }),
+  z.strictObject({ type: z.enum(["configureAgent", "diagnoseAgent"]) }),
   z.strictObject({ type: z.literal("copy"), ...reference }),
   z.strictObject({
     type: z.enum([
@@ -48,6 +54,8 @@ export const panel = view.extend({
   draft: z.string().max(1500),
   mode,
   workspace: z.boolean(),
+  modes: modeMap.optional(),
+  agentModel: z.string().max(80).optional(),
   activity: z.array(z.string().max(240)).max(20),
   runtime: z.strictObject({
     status: z.enum(["Checking", "Connected", "Offline", "Unavailable"]),

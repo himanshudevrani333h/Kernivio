@@ -1,7 +1,8 @@
-import { freemem, totalmem } from "node:os";
+import { sampleMemory } from "@kernivio/hardware-profiler";
 import {
   available,
   estimatedBytes,
+  admissionBytes,
   InferenceError,
   MemoryPressureError,
   MiB,
@@ -130,7 +131,7 @@ export function rankLocal(
   for (const model of registry) {
     if (
       (policy.pin !== undefined && model.digest !== policy.pin) ||
-      (profile === "advanced" && model !== registry[1]) ||
+      (profile === "advanced" && model === registry[0]) ||
       !available(model, inventory.installed) ||
       !model.capabilities[task === "completion" ? "fim" : "chat"]
     )
@@ -145,10 +146,7 @@ export function rankLocal(
       if (retry && estimatedBytes(model, n) >= retry.estimatedBytes)
         return false;
       // The OS free count already excludes resident weights. Reserve room for scratch space.
-      const extra = warm
-        ? 64 * MiB + model.kvPerToken * n
-        : estimatedBytes(model, n);
-      return free >= extra + 256 * MiB;
+      return free >= admissionBytes(model, n, warm);
     });
     if (!context) continue;
     const estimate = estimatedBytes(model, context);
@@ -158,7 +156,7 @@ export function rankLocal(
         ? measured
         : null;
     const speed = latencyMs === null ? 0 : Math.min(4, 4000 / latencyMs);
-    const large = model === registry[1];
+    const large = model !== registry[0];
     const preference =
       profile === "fast"
         ? large
@@ -200,7 +198,8 @@ export function rankLocal(
   );
 }
 
-type Port = Pick<Ollama, "chat" | "infill" | "inspect">;
+type Port = Pick<Ollama, "chat" | "infill" | "inspect"> &
+  Partial<Pick<Ollama, "toolAction">>;
 type OnRoute = (route: Route) => void;
 export class LocalRouter {
   readonly queue = new InferenceQueue();
@@ -216,11 +215,12 @@ export class LocalRouter {
   constructor(
     private readonly client: Port,
     private readonly policy: () => RoutePolicy = () => ({}),
-    private readonly memory: () => MemorySample = () => ({
-      free: freemem(),
-      total: totalmem(),
-    }),
+    private readonly memory: () =>
+      MemorySample | Promise<MemorySample> = sampleMemory,
   ) {}
+  authorize?: (task: Task, inventory: Inventory) => string;
+  offline?: () => void;
+  agentAssignment?: () => string | undefined;
   private async select(
     task: Task,
     bytes: number,
@@ -229,9 +229,29 @@ export class LocalRouter {
     lock?: string,
   ) {
     signal.throwIfAborted();
-    const state = await this.client.inspect(signal);
+    const state = await this.client.inspect(signal).catch((error) => {
+      if (!signal.aborted) this.offline?.();
+      throw error;
+    });
+    const verified = this.authorize?.(task, state);
+    if (verified && lock && lock !== verified)
+      throw new InferenceError("Verify the selected model.");
     signal.throwIfAborted();
     const policy = this.policy();
+    if (
+      verified &&
+      !(
+        (task === "agent" || task === "plan") &&
+        this.agentAssignment?.() === verified
+      ) &&
+      ((policy.pin && policy.pin !== verified) ||
+        (!policy.pin &&
+          policy.profile === "advanced" &&
+          !registry.slice(1).some((m) => m.digest === verified)))
+    ) {
+      this.offline?.();
+      throw new InferenceError("Verify the selected model.");
+    }
     if (lock && policy.pin !== undefined && policy.pin !== lock)
       throw new InferenceError("Preferred model changed.");
     const timings = { ...policy.timings };
@@ -239,13 +259,14 @@ export class LocalRouter {
       const value = this.costs.get(task + m.digest);
       if (value !== undefined) timings[m.digest] = value;
     }
-    const memory = this.memory();
+    const memory = await this.memory();
+    signal.throwIfAborted();
     const route = rankLocal(
       task,
       bytes,
       state,
       memory,
-      { pin: lock ?? policy.pin, timings, profile: policy.profile },
+      { pin: verified ?? lock ?? policy.pin, timings, profile: policy.profile },
       retry,
     )[0];
     if (!route) {
@@ -328,7 +349,9 @@ export class LocalRouter {
     );
     return this.run(
       task,
-      bytes,
+      (task === "agent" || task === "plan") && this.authorize
+        ? Math.max(bytes, 1536)
+        : bytes,
       signal,
       (route, started) =>
         this.client.chat(
@@ -343,6 +366,33 @@ export class LocalRouter {
           format,
           route.context,
         ),
+      onRoute,
+    );
+  }
+  toolAction(
+    prompt: string,
+    format: Record<string, unknown>,
+    signal: AbortSignal,
+    onRoute: OnRoute,
+    feedback?: import("./agentEvidence.js").ToolFeedback,
+  ) {
+    return this.run(
+      "agent",
+      1536,
+      signal,
+      async (route, started) => {
+        if (!this.client.toolAction)
+          throw new InferenceError("Native tools unavailable");
+        started();
+        return this.client.toolAction(
+          route.model,
+          prompt,
+          format,
+          signal,
+          route.context,
+          feedback,
+        );
+      },
       onRoute,
     );
   }

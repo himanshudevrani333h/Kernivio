@@ -5,7 +5,17 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { adapter, type Adapter } from "./schema.js";
 
-type Inventory = { gpus: Adapter[] | null; power: "AC" | "battery" | null };
+const cpuInfo = z.strictObject({
+  cores: z.number().int().positive().nullable(),
+  vendor: z.string().trim().min(1).max(128).nullable(),
+  load: z.number().min(0).max(100).nullable(),
+});
+type Inventory = {
+  translated?: boolean | null;
+  cpuInfo?: z.infer<typeof cpuInfo>;
+  gpus: Adapter[] | null;
+  power: "AC" | "battery" | null;
+};
 const execute = promisify(execFile);
 async function command(file: string, args: string[], signal: AbortSignal) {
   const root = process.env.SystemRoot;
@@ -39,13 +49,20 @@ const windowsScript = [
   'try { $key=Get-ItemPropertyValue -LiteralPath ("HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\"+$_.PNPDeviceID) -Name Driver; $mem=Get-ItemPropertyValue -LiteralPath ("HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Class\\"+$key) -Name HardwareInformation.qwMemorySize } catch {}',
   "[PSCustomObject]@{name=$_.Name;driver=$_.DriverVersion;dedicatedBytes=$mem;sharedBytes=$null;backendHint=$null}",
   "})",
-  "@{cards=$cards;power=$power} | ConvertTo-Json -Depth 4 -Compress",
+  "$cpu=$null",
+  "try { $chips=@(Get-CimInstance Win32_Processor); $cpu=@{cores=($chips | Measure-Object NumberOfCores -Sum).Sum;vendor=$chips[0].Manufacturer;load=($chips | Measure-Object LoadPercentage -Average).Average} } catch {}",
+  "@{cards=$cards;power=$power;cpu=$cpu} | ConvertTo-Json -Depth 4 -Compress",
 ].join("\n");
 export function windowsInventory(raw: string): Inventory {
   const data = z
-    .object({ cards: z.array(adapter), power: z.string().nullable() })
+    .object({
+      cards: z.array(adapter),
+      power: z.string().nullable(),
+      cpu: cpuInfo.nullish().catch(null),
+    })
     .parse(JSON.parse(raw));
   return {
+    ...(data.cpu ? { cpuInfo: data.cpu } : {}),
     power:
       data.power === "Online"
         ? "AC"
@@ -160,7 +177,7 @@ export async function inventory(signal: AbortSignal): Promise<Inventory> {
         ),
       );
     case "darwin": {
-      const [cards, power] = await Promise.all([
+      const [cards, power, translated] = await Promise.all([
         command(
           "/usr/sbin/system_profiler",
           ["SPDisplaysDataType", "-json"],
@@ -169,8 +186,14 @@ export async function inventory(signal: AbortSignal): Promise<Inventory> {
           .then(appleCards)
           .catch(() => null),
         command("/usr/bin/pmset", ["-g", "batt"], signal).catch(() => ""),
+        process.arch === "x64"
+          ? command("/usr/sbin/sysctl", ["-n", "hw.optional.arm64"], signal)
+              .then((value) => value.trim() === "1")
+              .catch(() => null)
+          : Promise.resolve(false),
       ]);
       return {
+        translated,
         gpus: cards,
         power: power.includes("AC Power")
           ? "AC"

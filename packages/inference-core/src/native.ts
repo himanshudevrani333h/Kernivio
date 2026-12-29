@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, realpath } from "node:fs/promises";
-import { freemem } from "node:os";
+import { sampleMemory } from "@kernivio/hardware-profiler";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { z } from "zod";
 import { cpuFiles, gguf } from "./native-manifest.js";
@@ -147,7 +147,10 @@ async function managed(
 ) {
   await verifyNativePackage(executable, weights, signal);
   guard();
-  if (freemem() < estimatedBytes(registry[0]!, 1024) + 256 * MiB)
+  if (
+    (await sampleMemory()).free <
+    estimatedBytes(registry[0]!, 1024) + 256 * MiB
+  )
     throw new InferenceError("Insufficient free memory for native inference.");
   const token = randomBytes(32).toString("hex");
   const model = randomBytes(24).toString("hex");

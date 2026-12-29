@@ -3,7 +3,7 @@
   "displayName": "Kernivio",
   "description": "Chat with local models, get inline code suggestions, search your workspace and review edits before applying them.",
   "publisher": "kernivio-dev",
-  "version": "0.1.1",
+  "version": "0.2.2",
   "license": "MIT",
   "private": true,
   "preview": true,
@@ -98,6 +98,36 @@
       }
     },
     "commands": [
+      {
+        "command": "kernivio.configureStorage",
+        "title": "Kernivio: Configure Storage",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.diagnoseAgent",
+        "title": "Diagnose Agent Mode",
+        "category": "Kernivio"
+      },
+      {
+        "command": "kernivio.configureAgent",
+        "title": "Configure Agent Mode",
+        "category": "Kernivio"
+      },
+      {
+        "command": "kernivio.startSetup",
+        "title": "Kernivio: Start Setup",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.reassessHardware",
+        "title": "Kernivio: Reassess Hardware",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
+      {
+        "command": "kernivio.showSetupProgress",
+        "title": "Kernivio: Show Setup Progress",
+        "enablement": "isWorkspaceTrusted && !remoteName"
+      },
       {
         "command": "kernivio.native",
         "title": "Kernivio: Chat with a Native Runtime",
@@ -298,12 +328,12 @@
       "view/title": [
         {
           "command": "kernivio.newConversation",
-          "when": "view == kernivio.status",
+          "when": "view == kernivio.status && kernivio.chatReady",
           "group": "navigation@1"
         },
         {
           "command": "kernivio.history",
-          "when": "view == kernivio.status",
+          "when": "view == kernivio.status && kernivio.chatReady",
           "group": "navigation@2"
         },
         {
@@ -313,7 +343,7 @@
         },
         {
           "command": "kernivio.selectModel",
-          "when": "view == kernivio.status",
+          "when": "view == kernivio.status && kernivio.chatReady",
           "group": "kernivio@4"
         },
         {
@@ -328,12 +358,12 @@
         },
         {
           "command": "kernivio.activity",
-          "when": "view == kernivio.status",
+          "when": "view == kernivio.status && kernivio.chatReady",
           "group": "kernivio@7"
         },
         {
           "command": "kernivio.stopGeneration",
-          "when": "view == kernivio.status",
+          "when": "view == kernivio.status && kernivio.chatReady",
           "group": "kernivio@8"
         }
       ],

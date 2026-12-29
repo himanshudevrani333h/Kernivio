@@ -60,6 +60,23 @@ import {
 } from "./registry.js";
 import { frames, limited, type Requester } from "./transport.js";
 export * from "./registry.js";
+export * from "./agentEvidence.js";
+import {
+  nativeMessages,
+  nativeReply,
+  nativeTools,
+  reportedFacts,
+  type ToolFeedback,
+} from "./agentEvidence.js";
+export * from "./onboarding.js";
+export * from "./discovery.js";
+export * from "./verification.js";
+export * from "./recommendations.js";
+export * from "./storage.js";
+export * from "./managed.js";
+import { layers, type Transfer } from "./transfers.js";
+export * from "./transfers.js";
+export * from "./checkpoint.js";
 export * from "./routing.js";
 export * from "./native.js";
 const local = z.object({
@@ -84,6 +101,7 @@ const token = z.object({
   eval_duration: metric,
 });
 const progress = z.object({
+  digest: z.string().optional(),
   status: z.string(),
   completed: metric,
   total: metric,
@@ -271,6 +289,43 @@ export class Ollama implements Provider, BenchmarkPort {
         "Local revision missing or digest mismatch. Inference blocked.",
       );
   }
+  async modelInfo(model: Model, signal: AbortSignal) {
+    await this.verify(model, signal);
+    return reportedFacts(
+      await this.json("show", signal, { model: model.name }),
+      model.quantization,
+    );
+  }
+  async toolAction(
+    model: Model,
+    prompt: string,
+    format: Record<string, unknown>,
+    signal: AbortSignal,
+    context: number,
+    feedback?: ToolFeedback,
+  ) {
+    await this.verify(model, signal);
+    const tools = nativeTools(format);
+    if (!tools.length || context !== 2048 || Buffer.byteLength(prompt) > 1500)
+      throw new InferenceError("Invalid action context budget");
+    const response = await this.api(
+      "chat",
+      signal,
+      {
+        model: model.name,
+        stream: false,
+        messages: nativeMessages(prompt, feedback),
+        tools,
+        options: { temperature: 0, num_ctx: context, num_predict: 384 },
+        keep_alive: "5m",
+      },
+      120000,
+    );
+    return nativeReply(
+      JSON.parse((await limited(response, 65536)).toString()),
+      tools,
+    );
+  }
   async install(
     model: Model,
     free: number | null,
@@ -278,6 +333,7 @@ export class Ollama implements Provider, BenchmarkPort {
     signal: AbortSignal,
     report: Output,
     replaceDigest?: string,
+    transfer?: (event: Transfer) => void,
   ) {
     check(model);
     const items = await this.list("tags", signal);
@@ -302,11 +358,10 @@ export class Ollama implements Provider, BenchmarkPort {
       credentials: "omit",
       signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     });
+    const bytes = await limited(manifest, 65536);
     if (
       !manifest.ok ||
-      createHash("sha256")
-        .update(await limited(manifest, 65536))
-        .digest("hex") !== model.digest
+      createHash("sha256").update(bytes).digest("hex") !== model.digest
     )
       throw new InferenceError(
         "Registry revision could not be verified. No pull started.",
@@ -316,6 +371,7 @@ export class Ollama implements Provider, BenchmarkPort {
     );
     if (current?.digest !== existing?.digest)
       throw new InferenceError("Model changed since approval.");
+    const record = transfer ? layers(model.name, bytes, transfer) : undefined;
     const stream = await this.api(
       "pull",
       signal,
@@ -327,6 +383,10 @@ export class Ollama implements Provider, BenchmarkPort {
       if (p.status === "success") {
         await this.verify(model, signal);
         return;
+      }
+      if (record && p.digest && p.completed !== undefined) {
+        record(p.digest, p.completed);
+        continue;
       }
       report(
         p.total && p.completed !== undefined
@@ -347,6 +407,11 @@ export class Ollama implements Provider, BenchmarkPort {
     onToken: Output,
     format?: "json" | Record<string, unknown>,
     context: number = model.context,
+    measured?: (timing: {
+      loadMs: number | null;
+      promptRate: number | null;
+      generationRate: number | null;
+    }) => void,
   ) {
     check(model);
     if (
@@ -377,6 +442,11 @@ export class Ollama implements Provider, BenchmarkPort {
     );
     const frame = z.object({
       message: z.object({ role: z.literal("assistant"), content: z.string() }),
+      load_duration: metric,
+      prompt_eval_count: metric,
+      prompt_eval_duration: metric,
+      eval_count: metric,
+      eval_duration: metric,
       done: z.boolean(),
       done_reason: z.string().optional(),
     });
@@ -390,8 +460,21 @@ export class Ollama implements Provider, BenchmarkPort {
         throw new InferenceError("Chat output exceeded the limit.");
       if (text) onToken(text);
       signal.throwIfAborted();
-      if (item.done && size)
+      if (item.done && size) {
+        const rate = (count?: number, ns?: number) =>
+          count && ns && Number.isFinite((count * 1e9) / ns)
+            ? Math.round(((count * 1e9) / ns) * 10) / 10
+            : null;
+        measured?.({
+          loadMs:
+            item.load_duration === undefined
+              ? null
+              : Math.round(item.load_duration / 1e6),
+          promptRate: rate(item.prompt_eval_count, item.prompt_eval_duration),
+          generationRate: rate(item.eval_count, item.eval_duration),
+        });
         return { truncated: item.done_reason === "length" };
+      }
       if (item.done) break;
     }
     throw new InferenceError("Incomplete chat stream. Retry the message.");

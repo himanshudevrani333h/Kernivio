@@ -22,6 +22,7 @@ import {
 import type { registerSearch } from "./search";
 
 export interface PanelRun {
+  approvedPlan?: string;
   signal: AbortSignal;
   message: (kind: "plan" | "answer", text: string) => void;
   progress: (text: string) => void;
@@ -34,6 +35,8 @@ export function registerAgent(
   context: vscode.ExtensionContext,
   busy: (fromPanel?: boolean) => boolean,
   lookup: ReturnType<typeof registerSearch>["lookup"],
+  agentReady: () => boolean,
+  strategy: () => "native" | "structured" | null | undefined,
 ) {
   const logs: string[] = [];
   const checkpoints: Session[] = [];
@@ -181,7 +184,20 @@ export function registerAgent(
     let last = "";
     return async (turn, abort) => {
       if (!trusted()) throw Error("Trust changed");
+      if (!agentReady()) throw Error("Agent verification expired");
       const { prompt, format } = modelTurn(turn);
+      if (strategy() === "native" && turn.step > 0)
+        return provider.toolAction(
+          prompt,
+          format,
+          abort,
+          (route) => {
+            panel?.model(route.model.name);
+          },
+          turn.feedback,
+        );
+      if (strategy() !== "structured" && strategy() !== "native")
+        throw Error("Agent strategy not verified");
       let reply = "";
       const generation = await provider.chat(
         turn.step === 0 ? "plan" : "agent",
@@ -214,6 +230,7 @@ export function registerAgent(
       active ||
       busy(!!panel) ||
       !trusted() ||
+      (!fixture && !agentReady()) ||
       !modes.includes(mode) ||
       sensitive.test(task)
     )
@@ -252,10 +269,16 @@ export function registerAgent(
             return await runAgent({
               mode,
               task,
+              sequential: !fixture,
+              ...(panel?.approvedPlan
+                ? { approvedPlan: panel.approvedPlan }
+                : {}),
               signal: controller.signal,
               decide,
               ...(panel ? { onMessage: panel.message } : {}),
               invoke: async (raw, signal) => {
+                if (!fixture && !agentReady())
+                  throw Error("Agent verification expired");
                 panel?.progress("Checking tool request and permissions…");
                 const outcome = await session.invoke(raw, signal);
                 panel?.progress(
@@ -384,6 +407,16 @@ export function registerAgent(
     }
   }
   async function prompt(profile?: Preset) {
+    if (!agentReady()) {
+      if (
+        (await vscode.window.showWarningMessage(
+          "This model has not passed workspace agent verification.",
+          "Configure Agent mode",
+        )) === "Configure Agent mode"
+      )
+        await vscode.commands.executeCommand("kernivio.configureAgent");
+      return;
+    }
     if (
       active ||
       busy() ||

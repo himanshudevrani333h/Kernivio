@@ -133,7 +133,19 @@ try {
     window.update=change=>window.postMessage(Object.assign(state,change),"*");
   `);
   await read("(()=>{" + js + "\n})()");
-  await until("events[0]?.type==='ready'");
+  await until("events[0]?.action==='status'");
+  await read(
+    `window.setupPage=page=>window.postMessage({type:"setupState",page,message:"",detail:[],candidates:[],agent:true,optional:false,canInstall:false,steps:Array.from({length:8},(_,i)=>({name:"Step "+i,status:"pending"}))},"*");setupPage("welcome")`,
+  );
+  await until("document.querySelector('.welcome .main-action')");
+  assert.equal(
+    await read("document.querySelectorAll('textarea,select').length"),
+    0,
+  );
+  await read("document.querySelector('.welcome .main-action').click()");
+  await until("events.at(-1)?.action==='scan'");
+  await read('setupPage("chat")');
+  await until("events.at(-1)?.type==='ready'");
   await read("update({})");
   await until("document.querySelector('.chip')");
   const { nodes } = await call("Accessibility.getFullAXTree");
@@ -214,6 +226,41 @@ try {
     await until("document.querySelector('.thread').ariaBusy==='" + busy + "'");
     assert.equal(await focus(), "Conversation");
   }
+  await read(`
+    window.selector=document.querySelector('[aria-label="Agent mode"]');
+    window.pickMode=mode=>{selector.value=mode;selector.dispatchEvent(new Event("change",{bubbles:true}))};
+    window.readyMode={state:"Available",reason:"Verified",code:"ready",action:"none"};
+    const blocked={state:"Temporarily unavailable",reason:"Verification timed out",code:"timeout",action:"retry"};
+    update({modes:{ask:readyMode,plan:readyMode,edit:readyMode,agent:blocked,debug:blocked}});
+  `);
+  await until("selector.options[3]?.text.includes('Temporarily unavailable')");
+  assert.equal(
+    await read("Array.from(selector.options,o=>o.value).join(',')"),
+    "ask,plan,edit,agent,debug",
+  );
+  await read("pickMode('agent')");
+  await until(
+    "document.querySelector('.mode-help')?.textContent.includes('Verification timed out')",
+  );
+  assert.ok(await read("document.querySelector('[aria-label=Send]').disabled"));
+  await read("document.querySelector('.mode-help button').click()");
+  await until("events.at(-1)?.type==='configureAgent'");
+  await read("update({modes:{...state.modes,agent:readyMode}})");
+  await until(
+    "document.querySelector('.mode-help')?.textContent.includes('Verified')",
+  );
+  assert.equal(await read("selector.value"), "agent");
+  await read(
+    "update({turns:[{...state.turns[0],labels:['Plan · Conversation']}]})",
+  );
+  await until("document.querySelector('.plan-actions button')");
+  await read("document.querySelector('.plan-actions button').click()");
+  await until(
+    "events.at(-1)?.type==='implement' && events.at(-1).revision===state.revision && events.at(-1).turn===0",
+  );
+  console.log(
+    "Passed mode visibility, recovery and plan handoff in the same conversation.",
+  );
   console.log(
     "Passed keyboard navigation, transcript scrolling, accessible names, forced colors, detach, send and stop",
   );

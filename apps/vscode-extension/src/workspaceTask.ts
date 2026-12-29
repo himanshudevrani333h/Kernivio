@@ -17,8 +17,10 @@ export async function workspaceTask(
   begin: () => void,
   progress: (text: string) => void,
   model: (name: string) => void,
+  approvedPlan?: string,
 ) {
   safe(text);
+  if (approvedPlan) safe(approvedPlan);
   if (Buffer.byteLength(text) > 512)
     throw new ChatError("Shorten this task to 512 UTF-8 bytes.");
   const roots = vscode.workspace.workspaceFolders;
@@ -35,7 +37,11 @@ export async function workspaceTask(
   const choice = await vscode.window.showQuickPick(
     [
       { label: "Cancel" },
-      { label: "Start " + label, description: folder.name, detail: text },
+      {
+        label: "Start " + label,
+        description: folder.name,
+        detail: approvedPlan ? text + " · " + approvedPlan : text,
+      },
     ],
     {
       title:
@@ -67,6 +73,7 @@ export async function workspaceTask(
   try {
     const result = await run(mode, folder.index, text, {
       signal,
+      ...(approvedPlan ? { approvedPlan } : {}),
       model,
       progress,
       message(kind, value) {

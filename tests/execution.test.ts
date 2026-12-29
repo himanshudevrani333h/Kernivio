@@ -384,3 +384,81 @@ it("keeps inherited secrets and write permissions out of approved commands", asy
     vi.unstubAllEnvs();
   }
 });
+
+import { implementationRequest } from "../apps/vscode-extension/src/modes";
+it.each([false, true])(
+  "email utility runs real reviewed TypeScript file edits and tests / plan transition %s / scripted model",
+  async (fromPlan) => {
+    const task =
+      "Create a TypeScript utility function that validates email addresses. Add unit tests and run them.";
+    const plan =
+      "Inspect the project, create email.ts and email.test.cjs, and run the tests.";
+    const handoff = implementationRequest(task, plan);
+    const approvals: Review[] = [];
+    const session = await createTools(
+      ports("agent", async (review) => {
+        approvals.push(review);
+        if (review.kind === "command") {
+          expect(review.operation).toBe("test");
+          expect(review.args).toContain(
+            "--allow-fs-read=" + join(root, "email.ts"),
+          );
+          expect(review.args).not.toContain(
+            "--allow-fs-read=" + join(root, "unrelated.ts"),
+          );
+        }
+        return true;
+      }),
+    );
+    await writeFile(join(root, "unrelated.ts"), "export const n=1");
+    const implementation = String.raw`export function validEmail(value: string): boolean { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }`;
+    const suite =
+      "const {test}=require('node:test');const assert=require('node:assert/strict');const {validEmail}=require('./email.ts');test('accepts email',()=>assert.equal(validEmail('name@example.org'),true));test('rejects malformed',()=>assert.equal(validEmail('no-domain'),false));";
+    const calls = [
+      raw({ tool: "list" }),
+      raw({ tool: "create", path: "email.ts", content: implementation }),
+      raw({ tool: "create", path: "email.test.cjs", content: suite }),
+      raw({ tool: "test", task: "email.test.cjs" }),
+    ];
+    const observed: string[] = [];
+    const result = await runAgent({
+      task: handoff.task,
+      mode: "agent",
+      sequential: true,
+      ...(fromPlan ? { approvedPlan: handoff.plan } : {}),
+      decide: async (turn) => {
+        if (turn.step === 0) {
+          expect(fromPlan).toBe(false);
+          return JSON.stringify({ plan });
+        }
+        expect(turn.plan).toEqual(plan);
+        if (turn.step === 2) expect(turn.observation).toContain("math.cjs");
+        if (turn.step === 5) {
+          expect(turn.observation).toContain("test executed exit 0 tests 2");
+          return JSON.stringify({
+            answer: "Created the utility and two tests passed.",
+          });
+        }
+        return calls[turn.step - 1]!;
+      },
+      invoke: session.invoke,
+      activity: (line) => observed.push(line),
+      signal,
+    });
+    expect(result, observed.join("\n")).toMatchObject({
+      reason: "finished",
+      steps: 4,
+      edits: 2,
+      passed: 2,
+    });
+    expect(approvals.map((r) => r.operation)).toEqual([
+      "create",
+      "create",
+      "test",
+    ]);
+    expect(await readFile(join(root, "email.ts"), "utf8")).toBe(implementation);
+    expect(await readFile(join(root, "email.test.cjs"), "utf8")).toBe(suite);
+    expect(session.checkpoints()).toHaveLength(2);
+  },
+  30000,
+);

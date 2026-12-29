@@ -245,6 +245,7 @@ export async function inspectVsix(path, previousSha, marketplace = false) {
   }
   return {
     version: pkg.version,
+    release,
     sha256,
     entries: entries.size,
     main: digest(entries.get("extension/dist/extension.js")),

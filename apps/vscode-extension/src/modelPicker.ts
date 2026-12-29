@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { freemem, totalmem, arch } from "node:os";
+import { sampleMemory } from "@kernivio/hardware-profiler";
+import { arch } from "node:os";
 import {
   rankLocal,
   registry,
@@ -26,18 +27,19 @@ export function modelPicker(
     selection: "Automatic",
     detail: "Checking local Ollama",
   };
+  let seen: import("@kernivio/inference-core").Inventory | undefined;
   let pending: Promise<Route[]> | undefined;
   let picking = false;
   async function inspect() {
     if (!trusted()) return [];
-    const memory = { free: freemem(), total: totalmem() };
+    const memory = await sampleMemory();
     const resources =
       arch() +
       " · " +
       (memory.total / 1024 / MiB).toFixed(1) +
       " GiB RAM · " +
       Math.floor(memory.free / MiB) +
-      " MiB free";
+      " MiB available";
     const pin = context.globalState.get<string>("kernivio.pin");
     const profile = context.globalState.get<string>("kernivio.profile");
     const selection = pin
@@ -52,12 +54,13 @@ export function modelPicker(
     try {
       const inventory = await client.inspect(AbortSignal.timeout(4000));
       if (!trusted()) return [];
+      seen = inventory;
       const routes = rankLocal("chat", 1536, inventory, memory);
       const unavailable =
         (pin && !routes.some((r) => r.model.digest === pin)) ||
         (!pin &&
           profile === "advanced" &&
-          !routes.some((r) => r.model === registry[1]));
+          !routes.some((r) => r.model !== registry[0]));
       snapshot = {
         status: "Connected",
         count: routes.length,
@@ -113,11 +116,11 @@ export function modelPicker(
               "Weigh model size, latency and warm state equally across tasks",
           },
         );
-        if (routes.some((r) => r.model === registry[1]))
+        if (routes.some((r) => r.model !== registry[0]))
           items.push({
             label: "Advanced",
             profile: "advanced",
-            detail: "Require the larger verified coding model",
+            detail: "Require a verified coding model of 1.5B or larger",
           });
         for (const r of routes)
           items.push({
@@ -149,7 +152,7 @@ export function modelPicker(
           !current.some((r) =>
             pick.pin
               ? r.model.digest === pick.pin
-              : pick.profile !== "advanced" || r.model === registry[1],
+              : pick.profile !== "advanced" || r.model !== registry[0],
           )
         ) {
           void vscode.window.showWarningMessage(
@@ -162,12 +165,14 @@ export function modelPicker(
       await context.globalState.update("kernivio.profile", pick.profile);
       await context.globalState.update("kernivio.pin", pick.pin);
       await refresh();
+      return true;
     } finally {
       picking = false;
     }
   }
   return {
     refresh,
+    inventory: () => seen,
     choose,
     read: (): Panel["runtime"] =>
       trusted()

@@ -2,17 +2,33 @@
 
 # Kernivio
 
+Production releases are on hold pending device testing and Agent verification.
+
 Kernivio is a local-first coding assistant for VS Code. This development build supports local chat, inline completions, workspace search and reviewed agent actions.
+
+## First run in the development build
+
+Open **Kernivio: Open Agent**. Choose **AI coding agent** (recommended), suggestions, planning or custom setup. Select an installed model and choose **Verify locally**. The synthetic checks can take several minutes. Review the feature summary before choosing **Start coding**. If your requested feature fails, retry, choose another model or explicitly **Accept limited setup**.
+
+On Windows x64, if no service responds, **Set up local AI** offers the official Ollama 0.40.25 standalone runtime. Review the model, local folders and download sizes before approving. Keep at least 5.5 GB free for the smallest model with all folders on one volume. This includes the downloaded archive and a safety reserve. Initial downloads require internet access. The managed service listens on local port 11434 and stops with its owner. An existing service keeps control of its own storage. On other platforms, start a compatible local Ollama installation and use **Manage Models**.
+
+Use **Kernivio: Configure Storage** to change the suggested directories for future managed installations. Existing files stay in place. **Kernivio: Start Setup** runs discovery again.
+
+In a trusted local VS Code window, open the Command Palette and run **Kernivio: Reassess Hardware**. The check reads local hardware and estimates the memory a coding model would need to start. Cancel from the notification or run it again to refresh the result. **Kernivio: Show Setup Progress** reopens the saved report across workspaces in the same editor profile.
+
+The report counts one of eight steps after a hardware-only scan. The two hardware and progress commands make no downloads, runtime changes or inference requests. Setup records remain local to the current editor profile. After a restart, verify the installation before sending new code.
 
 ## Open the agent
 
-Kernivio 0.1.1 requires VS Code 1.106 or later. On 1.100–1.105 keep 0.1.0 until you can update VS Code. Run **Kernivio: Open Agent** from the Command Palette. The K opens in the Secondary Side Bar. The header has actions for a new conversation, history and settings. You can also use **Kernivio: Stop Generation** from the palette.
+Kernivio 0.2.0 requires VS Code 1.106 or later. On 1.100–1.105 keep 0.1.0 until you can update VS Code. Run **Kernivio: Open Agent** from the Command Palette. The K opens in the Secondary Side Bar. The header has actions for a new conversation, history and settings. You can also use **Kernivio: Stop Generation** from the palette.
 
 Upgrading the same Marketplace extension keeps workspace history. If a previous layout still places Kernivio in Explorer, focus the view and use **View: Move View** or drag the view to the other side bar. To restore the default, use **Reset Location** on the view when available. The extension respects your layout.
 
 **Ask** streams a reply. Attach the active file, selection, symbol, diagnostics, a pasted terminal excerpt or one search result with **+**. **Apply…** on a completed code block previews a replacement for your current selection. Check the native diff and choose whether to apply it. The editor stays unsaved.
 
-With a trusted local folder, **Plan** reads, **Edit** proposes changes, **Agent** can propose changes and processes, and **Debug** can propose tests and processes. These modes take a standalone task of up to 512 UTF-8 bytes. Confirm one workspace root. Each change or process needs separate approval. Model output is unverified. See **Kernivio: Show Agent Activity** for tool results.
+All five modes stay visible. **Ask** and **Plan** use local chat. Choose **Edit plan** or **Implement plan** to review the next step. **Edit** can offer a reviewed selection replacement with editor Undo. **Agent** can use workspace tools, while **Debug** offers diagnostics and reviewed tests. Confirm one trusted folder and review each change or process. Keep tasks within 512 UTF-8 bytes. Check **Kernivio: Show Agent Activity** for actual tool results.
+
+If Agent is unavailable, select it to see why. Use **Kernivio: Configure Agent Mode** to verify a model without losing the conversation. Run **Kernivio: Diagnose Agent Mode** to inspect local readiness. **Copy Diagnostic Report** copies the JSON only when you choose it. Review it before sharing.
 
 **Kernivio: Select Model** offers automatic routing, Fast (prefer smaller), Balanced (weigh size, warm state and timings), Advanced (require the larger verified model when available) and compatible installed revisions. A manual pin also applies to inline suggestions. Choose Automatic to clear it. Click the Ollama status to refresh availability or hover for memory details. **Kernivio: Manage Models** opens the existing setup and management flow.
 

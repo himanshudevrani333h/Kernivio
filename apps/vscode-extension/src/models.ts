@@ -1,12 +1,13 @@
 import { LocalResponse } from "./response";
 import { routing } from "./routing";
 import * as vscode from "vscode";
-import { profile } from "@kernivio/hardware-profiler";
+import { profile, sampleMemory } from "@kernivio/hardware-profiler";
 import {
   Ollama,
   InferenceError,
   MiB,
   requiredDisk,
+  recommend,
   routes,
 } from "@kernivio/inference-core";
 import { statfs } from "node:fs/promises";
@@ -80,7 +81,7 @@ export function registerModels(
         } catch {
           signal.throwIfAborted();
           const action = await vscode.window.showWarningMessage(
-            "Ollama is unavailable at 127.0.0.1:11434. Install and start Ollama or run ollama serve. No API key needed.",
+            "Ollama is unavailable at 127.0.0.1:11434. Open Ollama and retry, or use Kernivio: Start Setup for guided setup.",
             { modal: true },
             "Retry",
             "Open official download page",
@@ -106,8 +107,18 @@ export function registerModels(
         timings,
       );
       const pin = context.globalState.get<string>("kernivio.pin");
+      const suggested = recommend(
+        { ...hardware, homeDiskFreeBytes: space },
+        state,
+        { timings },
+        space ?? undefined,
+        context.globalState.get("kernivio.setupGoal") === "agent"
+          ? "agent"
+          : "custom",
+      )[0]?.route.model;
       const best =
         choices.find((c) => !c.reason && c.model.digest === pin) ??
+        choices.find((c) => !c.reason && c.model === suggested) ??
         choices.find((c) => !c.reason);
       const items = choices.map((choice) => ({
         label: choice.model.name,
@@ -126,6 +137,8 @@ export function registerModels(
           (choice.reason ?? choice.explanation) +
           " | estimated " +
           size(choice.estimate) +
+          " | available RAM needed " +
+          size(choice.required) +
           (choice.latency !== null
             ? " | ~" + Math.round(choice.latency) + " ms for 64 tokens"
             : ""),
@@ -221,7 +234,21 @@ export function registerModels(
           provider.install(model, space, true, signal, report, replaceDigest),
         );
       }
+      const ensureFit = async () => {
+        const inventory = await provider.inspect(signal);
+        const memory = await sampleMemory();
+        signal.throwIfAborted();
+        const fresh = routes(
+          { ...hardware, freeBytes: memory.free, ramBytes: memory.total },
+          inventory,
+        ).find((c) => c.model === model);
+        if (!fresh?.installed || fresh.reason)
+          throw new InferenceError(
+            fresh?.reason ?? "The installed model changed. Check again.",
+          );
+      };
       const benchmark = async () => {
+        await ensureFit();
         const b = await progress("Benchmarking " + model.name, () =>
           provider.run(
             {
@@ -276,6 +303,7 @@ export function registerModels(
         value: "Write a short Python function to add two integers.",
       });
       if (!prompt) return "cancelled";
+      await ensureFit();
       await stream.open();
       const final = await progress("Generating locally", () =>
         provider.generate(model, prompt, signal, (text) => stream.append(text)),

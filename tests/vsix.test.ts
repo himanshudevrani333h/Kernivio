@@ -158,6 +158,7 @@ it("rejects a wrong rollback digest and changed development payloads", async () 
   await expect(inspectVsix(file, sha)).resolves.toMatchObject({
     version: manifest.version,
     entries: 17,
+    release: false,
   });
   await expect(inspectVsix(file, "0".repeat(64))).rejects.toThrow(/checksum/);
   await expect(inspectVsix(file)).rejects.toThrow(
@@ -202,7 +203,11 @@ it("keeps the two extension identities and package layouts separate", async () =
   const preview = await fixture("normal");
   await expect(
     inspectVsix(release.file, release.sha, true),
-  ).resolves.toMatchObject({ version: manifest.version, entries: 18 });
+  ).resolves.toMatchObject({
+    version: manifest.version,
+    entries: 18,
+    release: true,
+  });
   await expect(inspectVsix(release.file, release.sha)).rejects.toThrow(
     /Unexpected/,
   );
@@ -240,7 +245,9 @@ it.each([
 it("ships the current release notes and pinned HTTPS screenshots", async () => {
   const notes = await readFile(join(app, "CHANGELOG.md"), "utf8");
   const readme = await readFile(join(app, "README.md"), "utf8");
-  expect(notes.split("\n")).toContain("## " + manifest.version);
+  expect(notes.split(/\r?\n/).find((line) => line.startsWith("## "))).toBe(
+    "## " + manifest.version,
+  );
   expect(readme).not.toMatch(
     /Development preview|Install from VSIX|development publisher identity/,
   );

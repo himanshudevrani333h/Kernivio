@@ -11,7 +11,7 @@ import {
 } from "./panel";
 
 declare function acquireVsCodeApi(): { postMessage(data: unknown): void };
-const api = acquireVsCodeApi();
+export const api = acquireVsCodeApi();
 function post(data: Request) {
   api.postMessage(request.parse(data));
 }
@@ -72,7 +72,7 @@ const starters = [
 ] as const;
 const permissions = {
   ask: "Ask about your code. Attach context explicitly.",
-  plan: "Read-only workspace task. Saved excerpts may go to local Ollama.",
+  plan: "Plan in this conversation. No workspace tools or changes.",
   edit: "Workspace edits require approval. No process execution.",
   agent: "Workspace edits and processes require separate approval.",
   debug: "Review diagnostics and approve tests. No file edits.",
@@ -107,7 +107,7 @@ export function Chat() {
       } else if (next.busy && !previous?.busy) {
         change(next.draft);
       }
-      if (!next.workspace) select("ask");
+
       if (previous?.busy !== next.busy)
         restore.current = !!composer.current?.contains(document.activeElement);
       prior.current = next;
@@ -127,9 +127,24 @@ export function Chat() {
   }, [state]);
   const disabled = !state?.active || state.busy;
   const task = selected !== "ask";
+  const readiness = state?.modes?.[selected];
+  const blocked = readiness ? readiness.state !== "Available" : task;
+  const recover = () => post({ type: "configureAgent" });
+  const recovery =
+    readiness?.action === "trust"
+      ? "Open Workspace Trust"
+      : readiness?.action === "folder"
+        ? "Open folder"
+        : readiness?.action === "reconnect"
+          ? "Reconnect runtime"
+          : readiness?.action === "retry"
+            ? "Retry verification"
+            : readiness?.action === "hardware"
+              ? "Reassess hardware"
+              : "Configure Agent mode";
   const short = task && new TextEncoder().encode(input.trim()).length > 512;
   function send() {
-    if (disabled || !input.trim() || short) return;
+    if (disabled || blocked || !input.trim() || short) return;
     stick.current = true;
     if (selected === "ask") post({ type: "send", text: input.trim() });
     else post({ type: "task", mode: selected, text: input.trim() });
@@ -223,6 +238,59 @@ export function Chat() {
                   enabled={!state.busy && turn.status === "complete"}
                   post={post}
                 />
+                {turn.labels.includes("Plan · Conversation") &&
+                  turn.status === "complete" && (
+                    <div className="plan-actions">
+                      <button
+                        disabled={disabled || !!state.labels.length}
+                        onClick={() =>
+                          post({
+                            type: "implement",
+                            turn: i,
+                            revision: state.revision,
+                          })
+                        }
+                      >
+                        Implement plan
+                      </button>
+                      <button
+                        disabled={disabled}
+                        onClick={() =>
+                          post({
+                            type: "editPlan",
+                            turn: i,
+                            revision: state.revision,
+                          })
+                        }
+                      >
+                        Edit plan
+                      </button>
+                      <button
+                        disabled={disabled}
+                        onClick={() => {
+                          write("Continue planning: ", "plan");
+                          message.current?.focus();
+                        }}
+                      >
+                        Continue planning
+                      </button>
+                      {state.modes?.agent.state !== "Available" &&
+                        state.modes?.edit.state === "Available" && (
+                          <button
+                            disabled={disabled}
+                            onClick={() => write(turn.question, "edit")}
+                          >
+                            Edit selection only
+                          </button>
+                        )}
+                      <button
+                        disabled={disabled}
+                        onClick={() => post({ type: "activity" })}
+                      >
+                        Review activity
+                      </button>
+                    </div>
+                  )}
                 {generating ? (
                   <small className="generating">
                     {state.activity.length ? "Working…" : "Generating…"}
@@ -305,6 +373,24 @@ export function Chat() {
             }
           }}
         />
+        {(task || blocked) && readiness && (
+          <div className="mode-help" role="status">
+            <strong>{readiness.state}</strong> · {readiness.reason}
+            {!blocked && selected === "agent" && state?.agentModel && (
+              <div>{state.agentModel}</div>
+            )}
+            {blocked && (
+              <button disabled={disabled} onClick={recover}>
+                {recovery}
+              </button>
+            )}
+            {(selected === "agent" || blocked) && (
+              <button onClick={() => post({ type: "diagnoseAgent" })}>
+                View diagnostics
+              </button>
+            )}
+          </div>
+        )}
         <footer>
           <label className="attach" title="Attach context">
             <Icon name="add" />
@@ -340,15 +426,15 @@ export function Chat() {
             title={permissions[selected]}
             value={selected}
             disabled={disabled || !!state?.labels.length}
-            onChange={(e) => write(input, mode.parse(e.target.value))}
+            onChange={(e) => {
+              const value = mode.parse(e.target.value);
+              write(input, value);
+            }}
           >
             {mode.options.map((k) => (
-              <option
-                value={k}
-                key={k}
-                disabled={k !== "ask" && !state?.workspace}
-              >
+              <option value={k} key={k} title={state?.modes?.[k].reason}>
                 {k[0]!.toUpperCase() + k.slice(1)}
+                {state?.modes && " · " + state.modes[k].state}
               </option>
             ))}
           </select>
@@ -377,7 +463,7 @@ export function Chat() {
               className="primary"
               aria-label="Send"
               title="Send (Enter)"
-              disabled={disabled || !input.trim() || short}
+              disabled={disabled || blocked || !input.trim() || short}
               onClick={send}
             >
               <Icon name="send" />
